@@ -2,9 +2,9 @@
 // Il ne lit que les mails envoyés par immoweb.be, n'envoie, ne modifie et ne supprime aucun mail,
 // et n'ouvre jamais les pages d'Immoweb. Fichier fabriqué par outils/construire.mjs.
 
-// À exécuter une fois : demande l'autorisation, programme la lecture de chaque matin et fait la première.
+// À exécuter une fois : demande l'autorisation, programme la lecture toutes les 5 minutes et fait la première.
 function installer() {
-  assurerDeclencheur(); clesVapid(); lectureQuotidienne();
+  assurerDeclencheur(); clesVapid(); lectureAutomatique();
   const d = lireDonnees();
   if (d.erreur) throw new Error(d.erreur);
   console.log('Tout est prêt sur ' + d.compte + '. Il reste à déployer.');

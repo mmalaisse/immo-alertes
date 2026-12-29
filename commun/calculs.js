@@ -97,7 +97,7 @@
     surface: (x, y) => ecartDe(haut(y.surface), haut(x.surface)),
     rendement: (x, y) => ecartDe(haut(y.rendement), haut(x.rendement)),
     potentiel: (x, y) => ecartDe(haut(y.potentiel), haut(x.potentiel)),
-    recent: (x, y) => ecartDe(y.premiere, x.premiere) || Number(y.id) - Number(x.id),
+    recent: (x, y) => ecartDe(y.arrivee || y.premiere, x.arrivee || x.premiere) || Number(y.id) - Number(x.id),
   };
   const trier = (liste, tri) => [...liste].sort((x, y) => TRIS[tri](x, y) || TRIS.m2(x, y) || Number(y.id) - Number(x.id));
 

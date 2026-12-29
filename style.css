@@ -45,6 +45,9 @@ input[type=checkbox]{flex:none;width:20px;height:20px;accent-color:var(--plaque)
 .bien{min-width:0}
 .bien>div>a{color:inherit;font-weight:600;overflow-wrap:anywhere}
 .plaque{display:inline-block;background:var(--plaque);color:#fff;font-size:.8rem;line-height:1.3;padding:2px 8px;border-radius:3px;margin-bottom:4px}
+.badge{display:inline-block;margin-left:8px;font-size:.8rem;font-weight:600;color:var(--bon)}
+@media (prefers-reduced-motion:no-preference){.neuf{animation:arrive .6s ease-out}}
+@keyframes arrive{from{opacity:0;transform:translateY(-14px)}}
 .details{color:var(--doux);font-size:.9rem}
 .details.alerte{color:var(--cher)}
 .prix{text-align:right;font:600 1.1rem/1.6rem var(--chiffres);font-variant-numeric:tabular-nums}

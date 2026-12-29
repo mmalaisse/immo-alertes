@@ -17,7 +17,7 @@
 </head>
 <body>
 <header>
-  <h1><a href="#selection">Immo Bruxelles</a></h1>
+  <h1><a href="#dernieres">Immo Bruxelles</a></h1>
   <div id="maj" hidden>
     <p id="etat" role="status"></p>
     <button id="actualiser" type="button">Actualiser</button>
@@ -38,8 +38,8 @@
       <button type="button" data-groupe="rapport">Maisons de rapport<small>5 communes</small></button>
     </div>
     <nav aria-label="Vues">
+      <a href="#dernieres">En direct</a>
       <a href="#selection">Sélection</a>
-      <a href="#dernieres">Dernières annonces</a>
       <a href="#prix">Prix au m²</a>
     </nav>
     <p id="intro"></p>
@@ -86,7 +86,7 @@
         <div class="boutons"><button type="button" data-copier="https://accounts.google.com/signup">Copier le lien d'inscription</button><button type="button" class="second" data-copier="https://mmalaisse.github.io/immo-alertes/">Copier l'adresse de ce site</button></div>
         <p class="note">Ouvre aussi ce site dans la nouvelle fenêtre et fais-y les étapes 2 à 5. Le script sera ainsi créé dans la bonne boîte.</p></li>
       <li><h3>Crée les deux alertes Immoweb</h3>
-        <p>Sur Immoweb, inscris-toi avec la nouvelle adresse. Ouvre chaque recherche, enregistre-la et active l'alerte par e-mail, chaque jour ou dès qu'un bien sort.</p>
+        <p>Sur Immoweb, inscris-toi avec la nouvelle adresse. Ouvre chaque recherche, enregistre-la et active l'alerte par e-mail. Choisis l'envoi le plus rapide proposé : c'est lui qui décide de la vitesse du site.</p>
         <div id="liens-immoweb"></div></li>
       <li><h3>Crée le script</h3>
         <p>Ouvre Apps Script et vérifie en haut à droite que c'est bien la nouvelle adresse. Remplace tout le contenu de « Code.gs » par ce code.</p>
@@ -105,7 +105,7 @@
   </div>
 
   <div id="reglages" hidden>
-    <a class="retour-biens" href="#selection">← Retour aux annonces</a>
+    <a class="retour-biens" href="#dernieres">← Retour aux annonces</a>
     <section class="carte" id="carte-notifs" aria-live="polite">
       <h2 id="n-titre">Notifications</h2>
       <p id="n-texte"></p>
@@ -117,7 +117,7 @@
       <h2>Lecture des alertes</h2>
       <ul id="lecture"></ul>
       <details id="non-lus" hidden><summary></summary><ul></ul></details>
-      <p class="note">Lecture automatique chaque matin vers 7 h, et à chaque clic sur « Actualiser ».</p>
+      <p class="note">Lecture automatique toutes les 5 minutes, même site fermé, et à chaque clic sur « Actualiser ».</p>
     </section>
     <section class="carte">
       <h2>Alertes Immoweb</h2>

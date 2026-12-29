@@ -1,6 +1,6 @@
 // Fonctionne hors ligne (réseau d'abord) et affiche les notifications. L'envoi reçu est vide :
 // ce fichier va chercher le texte auprès du script Google, avec la clé gardée sur l'appareil.
-const C = 'immo-alertes-v1', PRIVE = 'immo-alertes-prive', PAGE = self.registration.scope;
+const C = 'immo-alertes-v2', PRIVE = 'immo-alertes-prive', PAGE = self.registration.scope;
 const FICHIERS = ['./', './style.css', './app.js', './pont.js', './notifs.js', './commun/communes.js', './commun/calculs.js', './manifest.webmanifest', './icon-192.png'];
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(C).then((c) => Promise.all(FICHIERS.map((u) => c.add(u).catch(() => {}))))); });
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
@@ -21,7 +21,7 @@ async function nouveautes() {
 self.addEventListener('push', (e) => e.waitUntil((async () => {
   // Toujours une notification, même sans réseau : sinon l'iPhone coupe l'abonnement.
   const m = await nouveautes().catch(() => ({ titre: '🏠 Du nouveau dans tes alertes immo', corps: 'Ouvre le site pour voir les biens.', url: '#dernieres' }));
-  await self.registration.showNotification(m.titre, { body: m.corps, icon: './icon-192.png', badge: './icon-192.png', tag: 'immo-alertes', renotify: true, data: { url: m.url } });
+  await self.registration.showNotification(m.titre, { body: m.corps, icon: './icon-192.png', badge: './icon-192.png', tag: `immo-${m.quand || 'alerte'}`, renotify: true, data: { url: m.url } });
   for (const w of await self.clients.matchAll({ type: 'window' })) w.postMessage('maj');
 })()));
 self.addEventListener('notificationclick', (e) => {

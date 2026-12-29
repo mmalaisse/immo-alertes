@@ -60,7 +60,7 @@ test('notifications : envoi vide signé, texte servi à part, abonnement mort su
   g.fait('abonner', { endpoint: vivant, appareil: 'PC' }); g.fait('abonner', { endpoint: mort, appareil: 'iPhone' });
   const depuis = new Date(Date.now() - 1000).toISOString();
   g.boite.push(mail(1, carte({ id: 22000001 }) + carte({ id: 22000002, cp: 1030, type: 'immeuble', prix: '600.000 €', plus: '300 m², loyers 3.000 €/mois' })));
-  g.lire('lectureQuotidienne()');
+  g.lire('lectureAutomatique()');
   assert.deepEqual(g.envois.map((e) => e.url).sort(), [vivant, mort].sort()); assert.ok(g.envois.every((e) => e.payload === ''));
   assert.ok(bonne(/t=(\S+),/.exec(g.envois[0].headers.Authorization)[1], g.fait('etat').vapid));
   assert.equal([...g.props.keys()].filter((k) => k.startsWith('ABO_')).length, 1);
@@ -71,9 +71,9 @@ test('notifications : envoi vide signé, texte servi à part, abonnement mort su
   g.fait('actualiser', { endpoint: vivant }); assert.equal(g.envois.length, 0); // l'appareil qui a cliqué n'est pas notifié
   assert.equal(g.fait('nouveautes', { depuis: n.quand }).titre, '🏠 1 baisse de prix');
 });
-test('panne de Gmail le matin : l\'erreur est montrée, les données restent', () => {
+test('panne de Gmail : l\'erreur est montrée, les données restent', () => {
   const g = relie({ boite: [mail(1, carte({ id: 22000001 }))] }); g.fait('actualiser', {});
-  g.lire("Gmail.Users.Messages.list = () => { throw new Error('quota'); }; lectureQuotidienne()");
+  g.lire("Gmail.Users.Messages.list = () => { throw new Error('quota'); }; lectureAutomatique()");
   const e = g.fait('etat'); assert.equal(e.erreur, 'quota'); assert.equal(e.annonces.length, 1);
 });
 test('historique : comparé à la veille, un seul bloc par jour', () => {
@@ -82,4 +82,14 @@ test('historique : comparé à la veille, un seul bloc par jour', () => {
   g.boite.push(mail(2, carte({ id: 22000002, prix: '200.000 €' })));
   for (let i = 0; i < 2; i++) { g.props.set('DERNIER_ESSAI', '0'); g.fait('actualiser', {}); }
   const h = g.fait('etat').historique; assert.equal(h.length, 2); assert.deepEqual(h[0].changements.map((c) => [c.id, c.quoi]), [['22000002', 'entre']]);
+});
+test('lecture toutes les 5 minutes : sans nouveau mail, rien n\'est réécrit ni envoyé ; un nouveau mail arrive aussitôt', () => {
+  const g = relie({ boite: [mail(1, carte({ id: 22000001 }))] }); g.lire('lectureAutomatique()');
+  const e = g.fait('etat'); g.fait('abonner', { endpoint: 'https://fcm.googleapis.com/fcm/send/ok' });
+  for (let i = 0; i < 3; i++) g.lire('lectureAutomatique()');
+  const r = g.fait('etat', { serie: e.serie }); assert.ok(r.inchange); assert.ok(r.derniere >= e.derniere); assert.equal(g.envois.length, 0);
+  g.boite.push(mail(2, carte({ id: 22000002 }))); g.lire('lectureAutomatique()');
+  const f = g.fait('etat', { serie: e.serie }); assert.equal(f.annonces.length, 2); assert.equal(g.envois.length, 1);
+  assert.ok(f.annonces.every((a) => !Number.isNaN(Date.parse(a.arrivee))));
+  g.monde.occupe = true; g.lire('lectureAutomatique()'); // déjà en cours : passe son tour sans erreur
 });

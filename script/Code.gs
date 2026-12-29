@@ -2,9 +2,9 @@
 // Il ne lit que les mails envoyés par immoweb.be, n'envoie, ne modifie et ne supprime aucun mail,
 // et n'ouvre jamais les pages d'Immoweb. Fichier fabriqué par outils/construire.mjs.
 
-// À exécuter une fois : demande l'autorisation, programme la lecture de chaque matin et fait la première.
+// À exécuter une fois : demande l'autorisation, programme la lecture toutes les 5 minutes et fait la première.
 function installer() {
-  assurerDeclencheur(); clesVapid(); lectureQuotidienne();
+  assurerDeclencheur(); clesVapid(); lectureAutomatique();
   const d = lireDonnees();
   if (d.erreur) throw new Error(d.erreur);
   console.log('Tout est prêt sur ' + d.compte + '. Il reste à déployer.');
@@ -118,7 +118,7 @@ globalThis.COMMUNES = {
     surface: (x, y) => ecartDe(haut(y.surface), haut(x.surface)),
     rendement: (x, y) => ecartDe(haut(y.rendement), haut(x.rendement)),
     potentiel: (x, y) => ecartDe(haut(y.potentiel), haut(x.potentiel)),
-    recent: (x, y) => ecartDe(y.premiere, x.premiere) || Number(y.id) - Number(x.id),
+    recent: (x, y) => ecartDe(y.arrivee || y.premiere, x.arrivee || x.premiere) || Number(y.id) - Number(x.id),
   };
   const trier = (liste, tri) => [...liste].sort((x, y) => TRIS[tri](x, y) || TRIS.m2(x, y) || Number(y.id) - Number(x.id));
 
@@ -176,7 +176,7 @@ globalThis.COMMUNES = {
     const nouvelles = [], baisses = [];
     for (const brut of entrantes) {
       const a = nettoyer(brut), avant = parId[a.id], recu = brut.recu;
-      if (!avant) { parId[a.id] = { ...a, premiere: recu, derniere: recu, prixPrecedent: null }; nouvelles.push(a.id); continue; }
+      if (!avant) { parId[a.id] = { ...a, premiere: recu, derniere: recu, arrivee: brut.arrivee || null, prixPrecedent: null }; nouvelles.push(a.id); continue; }
       const ancien = recu < avant.derniere;
       if (!ancien && a.prix && avant.prix && a.prix !== avant.prix) {
         avant.prixPrecedent = avant.prix;
@@ -470,7 +470,7 @@ function lireMail(id) {
   const m = Gmail.Users.Messages.get('me', id, { format: 'full' }), h = {};
   (m.payload.headers || []).forEach((x) => { const k = x.name.toLowerCase(); if (!(k in h)) h[k] = x.value; });
   const date = new Date(Number(m.internalDate)), recu = jourDe(date), adresse = (/<([^<>]+)>\s*$/.exec(h.from || '') || [null, h.from || ''])[1].trim();
-  const base = { recu, sujet: String(h.subject || '').slice(0, 120) };
+  const base = { recu, arrivee: date.toISOString(), sujet: String(h.subject || '').slice(0, 120) };
   if (!/^[^@\s]+@(?:[a-z0-9-]+\.)*immoweb\.be$/i.test(adresse) || /dmarc=fail/i.test(h['authentication-results'] || '')) return Object.assign(base, { etat: 'autre', annonces: [], douteuses: 0 });
   const html = corps(m.payload, 'text/html');
   return Object.assign(base, Extraction.extraire(html ? { html } : { texte: corps(m.payload, 'text/plain') }, suivre));
@@ -484,7 +484,7 @@ function lireAlertes(d, debut) {
     const m = lireMail(id); faits++;
     d.mails[id] = m.etat === 'lu' ? 'l' : m.etat === 'nonLu' ? 'n' : 'a';
     if (m.etat === 'nonLu') d.nonLus.push({ id, recu: m.recu, sujet: m.sujet, raison: m.raison });
-    m.annonces.forEach((a) => entrantes.push(Object.assign({}, a, { recu: m.recu })));
+    m.annonces.forEach((a) => entrantes.push(Object.assign({}, a, { recu: m.recu, arrivee: m.arrivee })));
   }
   Object.keys(d.mails).forEach((id) => { if (presents.indexOf(id) < 0) delete d.mails[id]; });
   d.nonLus = d.nonLus.filter((m) => d.mails[m.id]);
@@ -552,15 +552,18 @@ function composer(d, depuis) {
 
 // ---------- ce que le site peut demander ----------
 function assurerDeclencheur() {
-  if (!ScriptApp.getProjectTriggers().some((t) => t.getHandlerFunction() === 'lectureQuotidienne')) ScriptApp.newTrigger('lectureQuotidienne').timeBased().everyDays(1).atHour(7).inTimezone(FUSEAU).create();
+  if (!ScriptApp.getProjectTriggers().some((t) => t.getHandlerFunction() === 'lectureAutomatique')) ScriptApp.newTrigger('lectureAutomatique').timeBased().everyMinutes(5).create();
 }
+const serie = () => JSON.parse(PROPS.getProperty('DONNEES') || '{"serie":0}').serie;
+const derniereLecture = (d) => { const p = PROPS.getProperty('PASSAGE'); return p && (!d || !d.derniere || p > d.derniere) ? p : d && d.derniere; };
 function etat(d) {
   const lus = Object.values(d.mails);
-  return { version: VERSION, compte: d.compte, derniere: d.derniere, erreur: d.erreur, mails: { lus: lus.filter((x) => x === 'l').length, autres: lus.filter((x) => x === 'a').length }, nonLus: d.nonLus.map((m) => ({ recu: m.recu, sujet: m.sujet, raison: m.raison })), annonces: d.annonces, perso: d.perso, historique: d.historique, vapid: clesVapid().publique };
+  return { version: VERSION, serie: serie(), compte: d.compte, derniere: derniereLecture(d), erreur: d.erreur, mails: { lus: lus.filter((x) => x === 'l').length, autres: lus.filter((x) => x === 'a').length }, nonLus: d.nonLus.map((m) => ({ recu: m.recu, sujet: m.sujet, raison: m.raison })), annonces: d.annonces, perso: d.perso, historique: d.historique, vapid: clesVapid().publique };
 }
 const ACTIONS = {
   jumeler: () => { assurerDeclencheur(); return true; },
-  etat: () => etat(lireDonnees()),
+  // Le site ouvert demande chaque minute s'il y a du neuf : réponse courte si rien n'a changé.
+  etat: ({ serie: connue }) => (connue && connue === serie() ? { inchange: true, derniere: derniereLecture(null) } : etat(lireDonnees())),
   actualiser: ({ endpoint }) => avecVerrou(1000, () => {
     const d = lireDonnees(), debut = Date.now(), dernier = Number(PROPS.getProperty('DERNIER_ESSAI') || 0), suite = PROPS.getProperty('SUITE') === '1';
     if (!suite && debut - dernier < PAUSE) return { tropTot: true, etat: etat(d) };
@@ -601,14 +604,22 @@ function doPost(e) {
   return ContentService.createTextOutput(JSON.stringify(reponse)).setMimeType(ContentService.MimeType.JSON);
 }
 
-// Appelée chaque matin par le déclencheur.
-function lectureQuotidienne() {
-  avecVerrou(60000, () => {
+// Appelée toutes les 5 minutes par le déclencheur. Sans nouveau mail, elle ne fait que noter son passage.
+function lectureAutomatique() {
+  const v = LockService.getScriptLock(); if (!v.tryLock(1000)) return; // une autre lecture tourne déjà
+  try {
     const d = lireDonnees(); let r;
-    try { r = lireAlertes(d, Date.now()); } catch (e) { const x = lireDonnees(); x.erreur = String(e.message).slice(0, 200); ecrireDonnees(x); return; }
+    try {
+      const calme = d.derniere && !d.erreur && d.version === VERSION && d.courante && d.courante.jour === jourDe(new Date()) && listerMails().every((id) => d.mails[id]);
+      if (calme) { PROPS.setProperty('PASSAGE', new Date().toISOString()); return; }
+      r = lireAlertes(d, Date.now());
+    } catch (e) {
+      const x = lireDonnees(), erreur = String(e.message).slice(0, 200);
+      if (x.erreur !== erreur) { x.erreur = erreur; ecrireDonnees(x); } return;
+    }
     ecrireDonnees(d); PROPS.setProperty('SUITE', r.reste ? '1' : '0');
     if (r.evenements) prevenir(null);
-  });
+  } finally { v.releaseLock(); }
 }
 // Pour recommencer la liaison avec une nouvelle clé (tous les appareils devront être reliés à nouveau).
 function oublierCle() { PROPS.deleteProperty('CLE'); }

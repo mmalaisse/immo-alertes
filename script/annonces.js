@@ -37,7 +37,7 @@
     const nouvelles = [], baisses = [];
     for (const brut of entrantes) {
       const a = nettoyer(brut), avant = parId[a.id], recu = brut.recu;
-      if (!avant) { parId[a.id] = { ...a, premiere: recu, derniere: recu, prixPrecedent: null }; nouvelles.push(a.id); continue; }
+      if (!avant) { parId[a.id] = { ...a, premiere: recu, derniere: recu, arrivee: brut.arrivee || null, prixPrecedent: null }; nouvelles.push(a.id); continue; }
       const ancien = recu < avant.derniere;
       if (!ancien && a.prix && avant.prix && a.prix !== avant.prix) {
         avant.prixPrecedent = avant.prix;
