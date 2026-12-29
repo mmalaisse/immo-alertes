@@ -1,0 +1,4 @@
+// Mails et biens inventés. Aucun vrai mail d'alerte n'existait au moment d'écrire l'extraction.
+export const lien = (id, cp = 1090, type = 'appartement', quoi = 'a-vendre') => `https://www.immoweb.be/fr/annonce/${type}/${quoi}/commune/${cp}/${id}?utm_source=mail`;
+export const page = (contenu) => `<html><head><style>.a{width:100px}</style><title>x</title></head><body><p>Tes nouvelles annonces</p>${contenu}<p><a href="https://www.immoweb.be/fr/mon-compte">Gérer mes alertes</a></p></body></html>`;
+export const carte = ({ id, prix = '250.000 €', cp = 1090, plus = '85 m² - 2 ch.', type, href }) => `<table><tr><td><a href="${href ?? lien(id, cp, type)}"><img src="x"></a></td><td><b>${prix}</b><br>${plus}<br>${cp} Commune</td><td><a href="${href ?? lien(id, cp, type)}">Voir le bien</a></td></tr></table>`;

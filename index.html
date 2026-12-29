@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1c4a96">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Immo">
+<title>Immo Bruxelles</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1><a href="#selection">Immo Bruxelles</a></h1>
+  <div id="maj" hidden>
+    <p id="etat" role="status"></p>
+    <button id="actualiser" type="button">Actualiser</button>
+    <a class="bouton second" href="#reglages">Réglages</a>
+  </div>
+</header>
+<main>
+  <section id="relier" class="carte" hidden>
+    <h2>Relier cet appareil ?</h2>
+    <p id="relier-texte"></p>
+    <div class="boutons"><button id="relier-oui" type="button">Relier</button><button id="relier-non" type="button" class="second">Annuler</button></div>
+  </section>
+  <p id="retour" role="status" hidden></p>
+
+  <div id="biens" hidden>
+    <div id="groupes" role="group" aria-label="Type de recherche">
+      <button type="button" data-groupe="vente">À vendre<small>les 19 communes</small></button>
+      <button type="button" data-groupe="rapport">Maisons de rapport<small>5 communes</small></button>
+    </div>
+    <nav aria-label="Vues">
+      <a href="#selection">Sélection</a>
+      <a href="#dernieres">Dernières annonces</a>
+      <a href="#prix">Prix au m²</a>
+    </nav>
+    <p id="intro"></p>
+    <form id="filtres" aria-label="Filtres">
+      <label>Commune <select name="commune"></select></label>
+      <label data-pour="vente">Type <select name="type"><option value="">Tous</option><option value="appartement">Appartement</option><option value="maison">Maison</option><option value="studio">Studio</option><option value="immeuble">Immeuble</option><option value="autre">Autre</option></select></label>
+      <label>Prix max (€) <input name="prix" type="number" min="0" step="10000" inputmode="numeric"></label>
+      <label>Surface min (m²) <input name="surface" type="number" min="0" step="5" inputmode="numeric"></label>
+      <label data-vue="prix">Trier par <select name="tri"></select></label>
+      <label class="case" data-pour="rapport"><input name="loue" type="checkbox"> Déjà louées seulement</label>
+      <label class="case"><input name="special" type="checkbox"> Avec viagers et ventes publiques</label>
+    </form>
+    <ol id="liste"></ol>
+    <section id="vide" hidden></section>
+    <section id="changements" hidden><h2>Ce qui a changé</h2><div></div></section>
+    <section id="incompletes" hidden>
+      <h2>À compléter</h2>
+      <p>Le site n'a pas pu lire le prix ou la commune avec certitude. Ouvre l'annonce, note ce qui manque et le bien rejoint les listes.</p>
+      <ol></ol>
+    </section>
+    <details class="aide" data-pour="vente">
+      <summary>Comment la note est calculée</summary>
+      <p>Sur 100 : prix au m² par rapport à la médiane de la commune (60), fraîcheur (25), baisse de prix (15).</p>
+      <p>La médiane vient seulement de tes annonces. Il en faut au moins 5 dans la commune ; sinon le site compare à tout Bruxelles et l'écrit. Un prix très bas cache souvent des travaux ou une surface mal encodée : vérifie toujours l'annonce.</p>
+    </details>
+    <details class="aide" data-pour="rapport">
+      <summary>Comment le potentiel est calculé</summary>
+      <p>Sur 100 : rendement 40, prix au m² 25, transports 20, quartier 15. Un critère inconnu est retiré du calcul. La note du quartier, c'est toi qui la donnes.</p>
+      <p>Le rendement est brut : loyers d'une année divisés par le prix affiché, sans frais d'achat, travaux, précompte, charges ni mois vides.</p>
+      <p>Les transports sont comptés pour tout le code postal, pas pour la rue. Arrêts : © les contributeurs d'<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> (licence ODbL), décembre 2026.</p>
+    </details>
+  </div>
+
+  <div id="demarrer" hidden>
+    <h2 class="grand">Mise en route</h2>
+    <p class="chapeau">Une boîte Gmail à part reçoit les alertes Immoweb. Un petit script, dans cette boîte, les envoie au site. Ta boîte habituelle n'est jamais lue.</p>
+    <details class="carte" id="deja"><summary>J'ai déjà un appareil relié</summary>
+      <p>Sur cet appareil : Réglages, « Relier un autre appareil ». Copie le lien et colle-le ici.</p>
+      <form class="ligne" data-brancher><input type="text" aria-label="Lien de l'autre appareil" placeholder="https://mmalaisse.github.io/immo-alertes/#relier=…" autocomplete="off" required><button>Relier</button></form>
+    </details>
+    <ol id="etapes">
+      <li><h3>Crée l'adresse dédiée</h3>
+        <p>Dans Chrome, clique sur ta photo en haut à droite, puis « Ajouter un profil ». Dans cette nouvelle fenêtre, crée un compte Gmail qui servira seulement à Immoweb.</p>
+        <div class="boutons"><button type="button" data-copier="https://accounts.google.com/signup">Copier le lien d'inscription</button><button type="button" class="second" data-copier="https://mmalaisse.github.io/immo-alertes/">Copier l'adresse de ce site</button></div>
+        <p class="note">Ouvre aussi ce site dans la nouvelle fenêtre et fais-y les étapes 2 à 5. Le script sera ainsi créé dans la bonne boîte.</p></li>
+      <li><h3>Crée les deux alertes Immoweb</h3>
+        <p>Sur Immoweb, inscris-toi avec la nouvelle adresse. Ouvre chaque recherche, enregistre-la et active l'alerte par e-mail, chaque jour ou dès qu'un bien sort.</p>
+        <div id="liens-immoweb"></div></li>
+      <li><h3>Crée le script</h3>
+        <p>Ouvre Apps Script et vérifie en haut à droite que c'est bien la nouvelle adresse. Remplace tout le contenu de « Code.gs » par ce code.</p>
+        <div class="boutons"><a class="bouton second" href="https://script.google.com/home/projects/create" target="_blank" rel="noopener noreferrer">Ouvrir Apps Script</a><button type="button" data-fichier="script/Code.gs">Copier le code</button></div></li>
+      <li><h3>Règle les accès</h3>
+        <p>Roue dentée à gauche, coche « Afficher le fichier manifeste appsscript.json ». Reviens à l'éditeur, ouvre appsscript.json, remplace son contenu, puis enregistre les deux fichiers (Ctrl + S).</p>
+        <div class="boutons"><button type="button" data-fichier="script/appsscript.json">Copier le réglage</button></div></li>
+      <li><h3>Autorise et déploie</h3>
+        <p>Dans Code.gs, choisis la fonction « installer » en haut et clique sur Exécuter. Google affiche « application non validée » : c'est normal, le script est à toi. Paramètres avancés, « Accéder au projet », puis autorise.</p>
+        <p>Ensuite : Déployer, Nouveau déploiement, type « Application Web ». Exécuter en tant que : Moi. Accès : Tout le monde. Clique sur Déployer et copie l'adresse qui finit par /exec.</p>
+        <p class="note">« Tout le monde » veut dire que le site peut le joindre. Sans la clé créée par ton premier appareil, le script ne répond rien.</p></li>
+      <li><h3>Relie le site</h3>
+        <p>Reviens dans ta fenêtre Chrome habituelle et colle l'adresse ici, tout de suite après le déploiement : le premier appareil relié fixe la clé.</p>
+        <form class="ligne" data-brancher><input type="text" aria-label="Adresse du script" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" required><button>Relier</button></form></li>
+    </ol>
+  </div>
+
+  <div id="reglages" hidden>
+    <a class="retour-biens" href="#selection">← Retour aux annonces</a>
+    <section class="carte" id="carte-notifs" aria-live="polite">
+      <h2 id="n-titre">Notifications</h2>
+      <p id="n-texte"></p>
+      <ol id="n-etapes" hidden></ol>
+      <div id="n-boutons" class="boutons"></div>
+      <p id="n-retour" role="status"></p>
+    </section>
+    <section class="carte">
+      <h2>Lecture des alertes</h2>
+      <ul id="lecture"></ul>
+      <details id="non-lus" hidden><summary></summary><ul></ul></details>
+      <p class="note">Lecture automatique chaque matin vers 7 h, et à chaque clic sur « Actualiser ».</p>
+    </section>
+    <section class="carte">
+      <h2>Alertes Immoweb</h2>
+      <p>Les deux recherches qui remplissent le site :</p>
+      <div id="liens-immoweb-2"></div>
+    </section>
+    <section class="carte">
+      <h2>Relier un autre appareil</h2>
+      <p>Scanne ce code avec l'autre téléphone, ou copie le lien. Ne le partage pas : il donne accès à tes annonces.</p>
+      <button type="button" class="second" id="montrer-lien">Afficher le code</button>
+      <div id="lien-zone" hidden><div id="qr" role="img" aria-label="QR code de liaison"></div><div class="boutons"><button type="button" id="copier-lien">Copier le lien</button></div></div>
+      <p class="note">iPhone : l'app de l'écran d'accueil et Safari sont séparés. Copie le lien, puis colle-le dans l'app installée.</p>
+    </section>
+    <section class="carte">
+      <h2>Débrancher cet appareil</h2>
+      <p>Efface les annonces et la clé de cet appareil. Les autres ne changent pas.</p>
+      <button type="button" class="second" id="debrancher">Débrancher</button>
+    </section>
+  </div>
+</main>
+<footer><p>Annonces reçues par alerte e-mail, pas tout le stock d'Immoweb. Un bien vendu n'est pas signalé : il disparaît 60 jours après son dernier mail.</p></footer>
+<script src="commun/communes.js"></script>
+<script src="commun/calculs.js"></script>
+<script src="pont.js"></script>
+<script src="notifs.js"></script>
+<script src="app.js"></script>
+<noscript>Cette page a besoin de JavaScript.</noscript>
+</body>
+</html>
