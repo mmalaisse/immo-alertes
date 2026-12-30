@@ -20,7 +20,7 @@
   };
   const VUES = ['dernieres', 'selection', 'prix', 'reglages'];
   const form = $('#filtres');
-  let etat = Pont.relie ? memoire.lire('etat') : null, groupe = memoire.lire('groupe') === 'rapport' ? 'rapport' : 'vente', enCours = false, luLe = 0;
+  let etat = Pont.relie ? memoire.lire('etat') : null, groupe = memoire.lire('groupe') === 'rapport' ? 'rapport' : 'vente', enCours = false, luLe = 0, coupe = false, demande = false;
 
   function el(tag, classe, contenu) {
     const n = document.createElement(tag);
@@ -32,7 +32,7 @@
   const versAnnonce = (id, texte) => lienVers(`https://www.immoweb.be/fr/annonce/${encodeURIComponent(id)}`, texte);
   const NOMS = { appartement: 'Appartement', maison: 'Maison', studio: 'Studio', immeuble: 'Immeuble', autre: 'Bien' };
   const lieu = (a) => (a.cp ? `${a.cp} ${ZONES[a.cp] ? ZONES[a.cp].nom : a.commune}` : 'Commune à compléter');
-  const neufs = new Set(); // arrivés pendant que la page est ouverte
+  const neufs = new Set(), animes = new Set(); // arrivés pendant que la page est ouverte ; déjà animés une fois
   function quand(date, arrivee) {
     const mn = arrivee ? Math.max(0, Math.floor((Date.now() - Date.parse(arrivee)) / 60000)) : Infinity;
     if (mn < 60) return mn < 1 ? 'reçu à l\'instant' : `reçu il y a ${mn} min`; if (mn < 1440) return `reçu il y a ${Math.floor(mn / 60)} h`;
@@ -69,6 +69,41 @@
       el('div', 'bien', [el('span', 'plaque', lieu(a)), neufs.has(a.id) && el('span', 'badge', 'Nouveau'), el('div', '', versAnnonce(a.id, titre)), el('div', 'details', infos), loyers && el('div', 'details', loyers), arrets && el('div', 'details', arrets), a.ecart < -0.45 && el('div', 'details alerte', 'Prix très bas : vérifie la surface et l\'état.'), formulaire(a)]),
       prix,
     ]);
+  }
+
+  // ---------- le fil « En direct » : un message par nouveau bien et par baisse de prix, le plus récent en haut ----------
+  function messages(biens) {
+    const parId = new Map(biens.map((a) => [a.id, a]));
+    const m = biens.map((a) => ({ a, quoi: 'nouveau', t: a.arrivee ? Date.parse(a.arrivee) : Date.parse(`${a.premiere}T12:00`) }));
+    for (const e of etat.evenements || []) if (e.quoi === 'baisse' && parId.has(e.id)) m.push({ a: parId.get(e.id), quoi: 'baisse', t: Date.parse(e.quand) });
+    return m.sort((x, y) => y.t - x.t || Number(y.a.id) - Number(x.a.id));
+  }
+  const jourDe = (t) => new Date(t).toLocaleDateString('fr-BE', { weekday: 'long', day: 'numeric', month: 'long' });
+  function message({ a, quoi, t }) {
+    const z = ZONES[a.cp], ou = z ? z.nom : a.commune, nom = NOMS[a.type], neuf = neufs.has(quoi === 'baisse' ? `${a.id}-baisse` : a.id);
+    const phrase = quoi === 'baisse' ? `Baisse de prix${ou ? ` à ${ou}` : ''}` : a.rapport ? `Nouvelle maison de rapport à ${ou}` : `Nouveau bien${ou ? ` à ${ou}` : ''}`;
+    const prix = el('div', 'fil-prix', a.prix ? euros(a.prix) : 'Prix à compléter');
+    if (a.prixPrecedent && a.prix) prix.append(' ', el('s', '', euros(a.prixPrecedent)));
+    const infos = [a.surface ? `${nf.format(a.surface)} m²` : 'surface manquante', a.m2 && `${nf.format(a.m2)} €/m²`, a.chambres != null && `${a.chambres} ch.`, a.logements && `${a.logements} logements`, a.peb && `PEB ${a.peb}`, a.special].filter(Boolean).join(', ');
+    const loyers = a.rapport && [a.loyer ? `${euros(a.loyer)} de loyers par mois` : 'loyers manquants', a.rendement && `${pc(a.rendement)} brut`, a.loue === true && 'déjà loué'].filter(Boolean).join(', ');
+    const heure = el('time', '', quand(a.premiere, new Date(t).toISOString())); heure.dateTime = new Date(t).toISOString(); heure.title = new Date(t).toLocaleString('fr-BE');
+    const avatar = el('img', 'avatar'); avatar.src = 'icon-192.png'; avatar.alt = '';
+    const cle = `${a.id}-${quoi}`, n = el('li', neuf && !animes.has(cle) ? 'neuf' : '', [avatar, el('div', 'corps', [
+      el('div', 'entete', [el('strong', '', 'Immo'), el('span', 'bot', 'BOT'), quoi === 'nouveau' && !a.arrivee ? el('time', '', quand(a.premiere)) : heure, neuf && el('span', 'badge', 'Nouveau')]),
+      el('p', '', phrase),
+      el('div', `fiche${quoi === 'baisse' ? ' baisse' : a.rapport ? ' rapport' : ''}`, [versAnnonce(a.id, a.titre || (ou ? `${nom} à ${ou}` : nom)), prix, el('div', 'details', `${lieu(a)}, ${infos}`), loyers && el('div', 'details', loyers), medianeTexte(a), a.ecart < -0.45 && el('div', 'details alerte', 'Prix très bas : vérifie la surface et l\'état.'), quoi === 'nouveau' && el('div', 'bien', formulaire(a))]),
+    ])]);
+    animes.add(cle); return n;
+  }
+  function fil(biens) {
+    let jour = null; const n = [];
+    for (const m of messages(biens)) { const j = jourDe(m.t); if (j !== jour) { jour = j; n.push(el('li', 'jour', el('span', '', j === jourDe(Date.now()) ? 'Aujourd\'hui' : j))); } n.push(message(m)); }
+    return n;
+  }
+  function battement() {
+    const p = $('#bot'), t = etat && etat.derniere ? Date.now() - Date.parse(etat.derniere) : null, ok = t != null && t < 10 * 60000 && !etat.erreur && !coupe;
+    p.className = ok ? 'ok' : 'arret';
+    p.querySelector('span').textContent = coupe ? 'Connexion perdue, je réessaie tout seul.' : t == null ? 'Première lecture en cours…' : etat.erreur ? `Lecture en panne : ${etat.erreur}` : ok ? `En direct. Boîte regardée ${t < 60000 ? 'à l\'instant' : `il y a ${Math.floor(t / 60000)} min`}.` : 'La lecture automatique est arrêtée.';
   }
 
   // Seuls les trous laissés par le mail sont modifiables, plus la note du quartier.
@@ -114,8 +149,8 @@
 
   // ---------- vues ----------
   const INTROS = {
-    vente: { selection: 'Les 10 meilleurs biens du moment, refaits à chaque lecture.', dernieres: 'Chaque nouveau bien apparaît ici tout seul, le plus récent en haut.', prix: 'Du moins cher au plus cher au m², ou selon ton tri.' },
-    rapport: { selection: 'Les 10 immeubles au meilleur potentiel, refaits à chaque lecture.', dernieres: 'Chaque nouvel immeuble apparaît ici tout seul, le plus récent en haut.', prix: 'Choisis le tri : prix au m², loyers annuels par rapport au prix, surface ou potentiel.' },
+    vente: { selection: 'Les 10 meilleurs biens du moment, refaits à chaque lecture.', dernieres: 'Le bot poste ici chaque nouveau bien et chaque baisse de prix, le plus récent en haut.', prix: 'Du moins cher au plus cher au m², ou selon ton tri.' },
+    rapport: { selection: 'Les 10 immeubles au meilleur potentiel, refaits à chaque lecture.', dernieres: 'Le bot poste ici chaque nouvel immeuble et chaque baisse de prix, le plus récent en haut.', prix: 'Choisis le tri : prix au m², loyers annuels par rapport au prix, surface ou potentiel.' },
   };
   function liensImmoweb(cible) { $(cible).replaceChildren(el('ul', 'liens', RECHERCHES.map(([t, u]) => el('li', '', lienVers(u, `Ouvrir « ${t} » sur Immoweb`))))); }
 
@@ -136,7 +171,7 @@
     const [t, u] = RECHERCHES[groupe === 'rapport' ? 1 : 0];
     s.replaceChildren(el('h2', '', groupe === 'rapport' ? 'Pas encore de maison de rapport' : 'Pas encore d\'annonces'),
       el('p', '', 'Le site se remplit avec les mails d\'alerte envoyés à ton adresse dédiée. Vérifie que cette alerte existe :'),
-      el('ol', '', [el('li', '', lienVers(u, `Ouvre la recherche « ${t} » sur Immoweb`)), el('li', '', 'Connecte-toi avec l\'adresse dédiée, enregistre la recherche et active l\'alerte par e-mail.'), el('li', '', 'Au premier mail reçu, clique sur « Actualiser ».')]));
+      el('ol', '', [el('li', '', lienVers(u, `Ouvre la recherche « ${t} » sur Immoweb`)), el('li', '', 'Connecte-toi avec l\'adresse dédiée, enregistre la recherche et active l\'alerte par e-mail.'), el('li', '', 'Au premier mail reçu, le bot poste les biens ici tout seul.')]));
   }
 
   function afficherReglages() {
@@ -171,20 +206,23 @@
     const liste = vue === 'selection' ? selection(prets, groupe, garder) : trier(prets.filter((a) => a.actif && complet(a) && dansGroupe(a, groupe) && garder(a)), tri);
     const trous = prets.filter((a) => a.actif && !complet(a) && (groupe === 'vente' || (a.type === 'immeuble' && (!a.cp || ZONES[a.cp]))));
     // Un tri doit montrer son chiffre ; ailleurs, le plus utile.
-    $('#liste').replaceChildren(...liste.map((a, i) => ligne(a, i, tri === 'recent' ? (groupe === 'rapport' ? 'rendement' : 'm2') : tri, vue !== 'dernieres')));
-    $('#incompletes').hidden = !trous.length; $('#incompletes ol').replaceChildren(...trous.map((a, i) => ligne(a, i, 'm2', false)));
-    $('#vide').hidden = liste.length > 0 || (trous.length > 0 && !prets.some((a) => complet(a) && dansGroupe(a, groupe)));
+    const direct = vue === 'dernieres', tous = direct ? prets.filter((a) => a.actif && ((complet(a) && dansGroupe(a, groupe)) || trous.includes(a)) && garder(a)) : [];
+    $('#bot').hidden = !direct; $('#liste').className = direct ? 'fil' : ''; if (direct) battement();
+    if (direct) $('#liste').replaceChildren(...fil(tous)); else $('#liste').replaceChildren(...liste.map((a, i) => ligne(a, i, tri === 'recent' ? (groupe === 'rapport' ? 'rendement' : 'm2') : tri, vue !== 'dernieres')));
+    $('#incompletes').hidden = direct || !trous.length; $('#incompletes ol').replaceChildren(...trous.map((a, i) => ligne(a, i, 'm2', false)));
+    $('#vide').hidden = (direct && tous.length > 0) || liste.length > 0 || (trous.length > 0 && !prets.some((a) => complet(a) && dansGroupe(a, groupe)));
     if (!$('#vide').hidden) messageVide(prets, vue);
     if (vue === 'selection') historique(); else $('#changements').hidden = true;
   }
 
   // ---------- données ----------
   function recevoir(e) {
-    if (etat && etat.derniere) { const connus = new Set(etat.annonces.map((a) => a.id)); for (const a of e.annonces) if (!connus.has(a.id)) neufs.add(a.id); }
+    if (etat && etat.derniere) { const connus = new Set(etat.annonces.map((a) => a.id)); for (const a of e.annonces) if (!connus.has(a.id)) neufs.add(a.id);
+      for (const x of e.evenements || []) if (x.quoi === 'baisse' && x.quand > etat.derniere) neufs.add(`${x.id}-baisse`); }
     document.title = neufs.size ? `(${neufs.size}) Immo Bruxelles` : 'Immo Bruxelles';
     etat = e; luLe = Date.now(); memoire.ecrire('etat', e); Notifs.suivre(e.vapid).catch(() => {}); afficher();
   }
-  async function charger() { if (!Pont.relie || enCours) return; try { const e = await Pont.appel('etat', { serie: etat ? etat.serie : 0 }); if (e.inchange) { luLe = Date.now(); if (e.derniere) etat.derniere = e.derniere; afficher(); } else recevoir(e); } catch (e) { direz(e.message, true); if (!etat) $('#etat').textContent = 'Non chargé'; } }
+  async function charger() { if (!Pont.relie || enCours || demande) return; demande = true; try { const e = await Pont.appel('direct', { serie: etat && etat.evenements ? etat.serie : 0 }, undefined, 330000); coupe = false; if (e.inchange) { luLe = Date.now(); if (e.derniere) etat.derniere = e.derniere; afficher(); } else recevoir(e); } catch (e) { coupe = true; if (etat) battement(); else { direz(e.message, true); $('#etat').textContent = 'Non chargé'; } } finally { demande = false; } }
   async function actualiser() {
     const b = $('#actualiser'); if (enCours) return;
     enCours = true; b.disabled = true; b.textContent = 'Lecture…'; direz('');
@@ -254,9 +292,9 @@
 
   window.addEventListener('hashchange', () => { lireHash(); direz(''); afficher(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - luLe > 20000) direct(); });
-  // Page ouverte : une question par minute au script. Jamais pendant une saisie, pour ne rien effacer.
-  const direct = () => { if (!document.hidden && !$('.bien details[open]') && !form.contains(document.activeElement)) charger(); };
-  setInterval(direct, 60000);
+  // Page ouverte : une question toutes les 15 secondes au script, qui regarde alors la boîte. Jamais pendant une saisie, pour ne rien effacer.
+  const direct = () => { if (!document.hidden && !$('.bien details[open]') && !document.activeElement.closest('.completer')) charger(); };
+  setInterval(direct, 15000);
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data === 'dernieres') location.hash = '#dernieres'; charger(); });
   liensImmoweb('#liens-immoweb'); liensImmoweb('#liens-immoweb-2');
   monterFiltres(); lireHash(); afficher();

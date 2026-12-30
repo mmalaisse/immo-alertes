@@ -2,7 +2,7 @@
 // Il ne lit que les mails envoyés par immoweb.be, n'envoie, ne modifie et ne supprime aucun mail,
 // et n'ouvre jamais les pages d'Immoweb. Fichier fabriqué par outils/construire.mjs.
 
-// À exécuter une fois : demande l'autorisation, programme la lecture toutes les 5 minutes et fait la première.
+// À exécuter une fois : demande l'autorisation, programme la lecture chaque minute et fait la première.
 function installer() {
   assurerDeclencheur(); clesVapid(); lectureAutomatique();
   const d = lireDonnees();
@@ -412,7 +412,7 @@ globalThis.COMMUNES = {
 
 const PROPS = PropertiesService.getScriptProperties();
 const VERSION = 1, SITE = 'https://mmalaisse.github.io/immo-alertes/', FUSEAU = 'Europe/Brussels';
-const FENETRE = 60, GARDE = 120, MAX_MAILS = 40, PAUSE = 20000, TEMPS = 240000;
+const FENETRE = 60, GARDE = 120, MAX_MAILS = 40, PAUSE = 20000, FRAIS = 12000, TEMPS = 240000;
 const PUSH_OK = /^https:\/\/(?:fcm\.googleapis\.com|(?:[a-z0-9-]+\.)*push\.services\.mozilla\.com|(?:[a-z0-9-]+\.)+notify\.windows\.com|(?:[a-z0-9-]+\.)*push\.apple\.com)\//;
 const OUTILS = {
   sha256: (o) => Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, o.map((x) => ((x & 255) > 127 ? (x & 255) - 256 : x & 255))).map((x) => x & 255),
@@ -552,17 +552,26 @@ function composer(d, depuis) {
 
 // ---------- ce que le site peut demander ----------
 function assurerDeclencheur() {
-  if (!ScriptApp.getProjectTriggers().some((t) => t.getHandlerFunction() === 'lectureAutomatique')) ScriptApp.newTrigger('lectureAutomatique').timeBased().everyMinutes(5).create();
+  const miens = ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'lectureAutomatique');
+  if (miens.length === 1 && PROPS.getProperty('CADENCE') === '1') return;
+  miens.forEach((t) => ScriptApp.deleteTrigger(t)); // l'ancien passait toutes les 5 minutes
+  ScriptApp.newTrigger('lectureAutomatique').timeBased().everyMinutes(1).create(); PROPS.setProperty('CADENCE', '1');
 }
 const serie = () => JSON.parse(PROPS.getProperty('DONNEES') || '{"serie":0}').serie;
 const derniereLecture = (d) => { const p = PROPS.getProperty('PASSAGE'); return p && (!d || !d.derniere || p > d.derniere) ? p : d && d.derniere; };
 function etat(d) {
   const lus = Object.values(d.mails);
-  return { version: VERSION, serie: serie(), compte: d.compte, derniere: derniereLecture(d), erreur: d.erreur, mails: { lus: lus.filter((x) => x === 'l').length, autres: lus.filter((x) => x === 'a').length }, nonLus: d.nonLus.map((m) => ({ recu: m.recu, sujet: m.sujet, raison: m.raison })), annonces: d.annonces, perso: d.perso, historique: d.historique, vapid: clesVapid().publique };
+  return { version: VERSION, serie: serie(), compte: d.compte, derniere: derniereLecture(d), erreur: d.erreur, mails: { lus: lus.filter((x) => x === 'l').length, autres: lus.filter((x) => x === 'a').length }, nonLus: d.nonLus.map((m) => ({ recu: m.recu, sujet: m.sujet, raison: m.raison })), annonces: d.annonces, perso: d.perso, historique: d.historique, evenements: d.evenements, vapid: clesVapid().publique };
 }
 const ACTIONS = {
   jumeler: () => { assurerDeclencheur(); return true; },
-  // Le site ouvert demande chaque minute s'il y a du neuf : réponse courte si rien n'a changé.
+  // Site ouvert : regarde la boîte tout de suite si le dernier passage date un peu, sans attendre le déclencheur.
+  direct: ({ serie: connue }) => {
+    const p = PROPS.getProperty('PASSAGE'), vu = Math.max(p ? Date.parse(p) : 0, Number(PROPS.getProperty('DIRECT') || 0));
+    if (Date.now() - vu > FRAIS) { PROPS.setProperty('DIRECT', String(Date.now())); lectureAutomatique(); }
+    return ACTIONS.etat({ serie: connue });
+  },
+  // Réponse courte si rien n'a changé.
   etat: ({ serie: connue }) => (connue && connue === serie() ? { inchange: true, derniere: derniereLecture(null) } : etat(lireDonnees())),
   actualiser: ({ endpoint }) => avecVerrou(1000, () => {
     const d = lireDonnees(), debut = Date.now(), dernier = Number(PROPS.getProperty('DERNIER_ESSAI') || 0), suite = PROPS.getProperty('SUITE') === '1';
@@ -604,20 +613,23 @@ function doPost(e) {
   return ContentService.createTextOutput(JSON.stringify(reponse)).setMimeType(ContentService.MimeType.JSON);
 }
 
-// Appelée toutes les 5 minutes par le déclencheur. Sans nouveau mail, elle ne fait que noter son passage.
+// Appelée chaque minute par le déclencheur, et par le site ouvert. Sans nouveau mail, elle ne fait que noter son passage.
 function lectureAutomatique() {
   const v = LockService.getScriptLock(); if (!v.tryLock(1000)) return; // une autre lecture tourne déjà
   try {
-    const d = lireDonnees(); let r;
+    let d, r, calme;
     try {
-      const calme = d.derniere && !d.erreur && d.version === VERSION && d.courante && d.courante.jour === jourDe(new Date()) && listerMails().every((id) => d.mails[id]);
-      if (calme) { PROPS.setProperty('PASSAGE', new Date().toISOString()); return; }
-      r = lireAlertes(d, Date.now());
+      // Même jour et mêmes mails qu'au passage précédent : rien à charger. Google limite les lectures de propriétés par jour.
+      calme = [VERSION, jourDe(new Date()), OUTILS.sha256(listerMails().join().split('').map((c) => c.charCodeAt(0))).join('')].join();
+      if (PROPS.getProperty('CALME') === calme) { PROPS.setProperty('PASSAGE', new Date().toISOString()); return; }
+      d = lireDonnees(); r = lireAlertes(d, Date.now());
     } catch (e) {
+      PROPS.deleteProperty('CALME');
       const x = lireDonnees(), erreur = String(e.message).slice(0, 200);
       if (x.erreur !== erreur) { x.erreur = erreur; ecrireDonnees(x); } return;
     }
-    ecrireDonnees(d); PROPS.setProperty('SUITE', r.reste ? '1' : '0');
+    ecrireDonnees(d); PROPS.setProperty('SUITE', r.reste ? '1' : '0'); PROPS.setProperty('PASSAGE', d.derniere);
+    if (r.reste) PROPS.deleteProperty('CALME'); else PROPS.setProperty('CALME', calme);
     if (r.evenements) prevenir(null);
   } finally { v.releaseLock(); }
 }

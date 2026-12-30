@@ -83,7 +83,7 @@ test('historique : comparé à la veille, un seul bloc par jour', () => {
   for (let i = 0; i < 2; i++) { g.props.set('DERNIER_ESSAI', '0'); g.fait('actualiser', {}); }
   const h = g.fait('etat').historique; assert.equal(h.length, 2); assert.deepEqual(h[0].changements.map((c) => [c.id, c.quoi]), [['22000002', 'entre']]);
 });
-test('lecture toutes les 5 minutes : sans nouveau mail, rien n\'est réécrit ni envoyé ; un nouveau mail arrive aussitôt', () => {
+test('lecture automatique : sans nouveau mail, rien n\'est réécrit ni envoyé ; un nouveau mail arrive aussitôt', () => {
   const g = relie({ boite: [mail(1, carte({ id: 22000001 }))] }); g.lire('lectureAutomatique()');
   const e = g.fait('etat'); g.fait('abonner', { endpoint: 'https://fcm.googleapis.com/fcm/send/ok' });
   for (let i = 0; i < 3; i++) g.lire('lectureAutomatique()');
@@ -92,4 +92,16 @@ test('lecture toutes les 5 minutes : sans nouveau mail, rien n\'est réécrit ni
   const f = g.fait('etat', { serie: e.serie }); assert.equal(f.annonces.length, 2); assert.equal(g.envois.length, 1);
   assert.ok(f.annonces.every((a) => !Number.isNaN(Date.parse(a.arrivee))));
   g.monde.occupe = true; g.lire('lectureAutomatique()'); // déjà en cours : passe son tour sans erreur
+});
+test('déclencheur : celui de 5 minutes est remplacé par un seul, chaque minute', () => {
+  const g = fauxGoogle(); g.declencheurs.push({ minutes: 5, getHandlerFunction: () => 'lectureAutomatique' }, { minutes: 60, getHandlerFunction: () => 'autre' });
+  for (let i = 0; i < 2; i++) g.lire('installer()');
+  assert.deepEqual(g.declencheurs.map((t) => [t.getHandlerFunction(), t.minutes]), [['autre', 60], ['lectureAutomatique', 1]]);
+});
+test('direct : le site ouvert fait lire un mail neuf sans attendre, mais pas à chaque question', () => {
+  const g = relie({ boite: [] }); const e = g.fait('direct', {}); assert.equal(e.annonces.length, 0);
+  g.boite.push(mail(1, carte({ id: 22000001 }))); assert.ok(g.fait('direct', { serie: e.serie }).inchange); // passage tout récent
+  for (const k of ['PASSAGE', 'DIRECT']) g.props.delete(k);
+  const f = g.fait('direct', { serie: e.serie }); assert.equal(f.annonces.length, 1); assert.deepEqual(f.evenements.map((x) => [x.id, x.quoi]), [['22000001', 'nouveau']]);
+  g.monde.occupe = true; assert.ok(g.fait('direct', { serie: f.serie }).inchange); // une lecture tourne déjà : pas d'erreur
 });
