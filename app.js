@@ -72,15 +72,15 @@
   }
 
   // ---------- le fil « En direct » : un message par nouveau bien et par baisse de prix, le plus récent en haut ----------
-  function messages(biens) {
+  function messages(biens, evenements) {
     const parId = new Map(biens.map((a) => [a.id, a]));
     const m = biens.map((a) => ({ a, quoi: 'nouveau', t: a.arrivee ? Date.parse(a.arrivee) : Date.parse(`${a.premiere}T12:00`) }));
-    for (const e of etat.evenements || []) if (e.quoi === 'baisse' && parId.has(e.id)) m.push({ a: parId.get(e.id), quoi: 'baisse', t: Date.parse(e.quand) });
+    for (const e of evenements || []) if (e.quoi === 'baisse' && parId.has(e.id)) m.push({ a: parId.get(e.id), quoi: 'baisse', t: Date.parse(e.quand) });
     return m.sort((x, y) => y.t - x.t || Number(y.a.id) - Number(x.a.id));
   }
   const jourDe = (t) => new Date(t).toLocaleDateString('fr-BE', { weekday: 'long', day: 'numeric', month: 'long' });
   function message({ a, quoi, t }) {
-    const z = ZONES[a.cp], ou = z ? z.nom : a.commune, nom = NOMS[a.type], neuf = neufs.has(quoi === 'baisse' ? `${a.id}-baisse` : a.id);
+    const z = ZONES[a.cp], ou = z ? z.nom : a.commune, nom = NOMS[a.type], neuf = a.exemple || neufs.has(quoi === 'baisse' ? `${a.id}-baisse` : a.id), titre = a.titre || (ou ? `${nom} à ${ou}` : nom);
     const phrase = quoi === 'baisse' ? `Baisse de prix${ou ? ` à ${ou}` : ''}` : a.rapport ? `Nouvelle maison de rapport à ${ou}` : `Nouveau bien${ou ? ` à ${ou}` : ''}`;
     const prix = el('div', 'fil-prix', a.prix ? euros(a.prix) : 'Prix à compléter');
     if (a.prixPrecedent && a.prix) prix.append(' ', el('s', '', euros(a.prixPrecedent)));
@@ -89,17 +89,41 @@
     const heure = el('time', '', quand(a.premiere, new Date(t).toISOString())); heure.dateTime = new Date(t).toISOString(); heure.title = new Date(t).toLocaleString('fr-BE');
     const avatar = el('img', 'avatar'); avatar.src = 'icon-192.png'; avatar.alt = '';
     const cle = `${a.id}-${quoi}`, n = el('li', neuf && !animes.has(cle) ? 'neuf' : '', [avatar, el('div', 'corps', [
-      el('div', 'entete', [el('strong', '', 'Immo'), el('span', 'bot', 'BOT'), quoi === 'nouveau' && !a.arrivee ? el('time', '', quand(a.premiere)) : heure, neuf && el('span', 'badge', 'Nouveau')]),
+      el('div', 'entete', [el('strong', '', 'Immo'), el('span', 'bot', 'BOT'), quoi === 'nouveau' && !a.arrivee ? el('time', '', quand(a.premiere)) : heure, neuf && el('span', 'badge', a.exemple ? 'Exemple' : 'Nouveau')]),
       el('p', '', phrase),
-      el('div', `fiche${quoi === 'baisse' ? ' baisse' : a.rapport ? ' rapport' : ''}`, [versAnnonce(a.id, a.titre || (ou ? `${nom} à ${ou}` : nom)), prix, el('div', 'details', `${lieu(a)}, ${infos}`), loyers && el('div', 'details', loyers), medianeTexte(a), a.ecart < -0.45 && el('div', 'details alerte', 'Prix très bas : vérifie la surface et l\'état.'), quoi === 'nouveau' && el('div', 'bien', formulaire(a))]),
+      el('div', `fiche${quoi === 'baisse' ? ' baisse' : a.rapport ? ' rapport' : ''}`, [a.exemple ? el('strong', '', titre) : versAnnonce(a.id, titre), prix, el('div', 'details', `${lieu(a)}, ${infos}`), loyers && el('div', 'details', loyers), medianeTexte(a), a.ecart < -0.45 && el('div', 'details alerte', 'Prix très bas : vérifie la surface et l\'état.'), quoi === 'nouveau' && !a.exemple && el('div', 'bien', formulaire(a))]),
     ])]);
     animes.add(cle); return n;
   }
-  function fil(biens) {
+  function fil(biens, evenements) {
     let jour = null; const n = [];
-    for (const m of messages(biens)) { const j = jourDe(m.t); if (j !== jour) { jour = j; n.push(el('li', 'jour', el('span', '', j === jourDe(Date.now()) ? 'Aujourd\'hui' : j))); } n.push(message(m)); }
+    for (const m of messages(biens, evenements)) { const j = jourDe(m.t); if (j !== jour) { jour = j; n.push(el('li', 'jour', el('span', '', j === jourDe(Date.now()) ? 'Aujourd\'hui' : j))); } n.push(message(m)); }
     return n;
   }
+  // ---------- l'essai : des biens inventés, postés un par un. Rien n'est enregistré ni envoyé au script. ----------
+  const EXEMPLES = [
+    { cp: 1050, type: 'appartement', prix: 285000, surface: 82, chambres: 2, peb: 'C' },
+    { cp: 1030, type: 'immeuble', prix: 640000, surface: 310, logements: 4, loyer: 3400, loue: true, peb: 'E' },
+    { cp: 1180, type: 'maison', prix: 495000, surface: 165, chambres: 4, peb: 'D' },
+    { cp: 1000, type: 'studio', prix: 149000, surface: 34, chambres: 0, peb: 'D' },
+    { cp: 1140, type: 'immeuble', prix: 520000, surface: 240, logements: 3, loyer: 2650, peb: 'F' },
+    { baisse: 285000, prix: 269000 },
+  ];
+  let essai = null, minuteur = 0;
+  function finirEssai() { clearInterval(minuteur); essai = null; for (const k of [...animes]) if (k.startsWith('essai')) animes.delete(k); }
+  function lancerEssai() {
+    finirEssai(); essai = { annonces: [], evenements: [], reste: EXEMPLES.map((x, i) => ({ ...x, id: `essai${i}` })) };
+    const poster = () => {
+      const { baisse, ...x } = essai.reste.shift(), m = new Date().toISOString();
+      if (baisse) { const a = essai.annonces.find((y) => y.prix === baisse); a.prixPrecedent = baisse; a.prix = x.prix; essai.evenements.push({ id: a.id, quoi: 'baisse', quand: m }); }
+      else essai.annonces.push({ ...x, exemple: true, premiere: m.slice(0, 10), derniere: m.slice(0, 10), arrivee: m, prixPrecedent: null });
+      if (!essai.reste.length) clearInterval(minuteur);
+      afficher();
+    };
+    poster(); minuteur = setInterval(poster, 2500);
+  }
+  $('#essai button').addEventListener('click', () => { if (essai) finirEssai(); else lancerEssai(); afficher(); });
+
   function battement() {
     const p = $('#bot'), t = etat && etat.derniere ? Date.now() - Date.parse(etat.derniere) : null, ok = t != null && t < 10 * 60000 && !etat.erreur && !coupe;
     p.className = ok ? 'ok' : 'arret';
@@ -208,7 +232,10 @@
     // Un tri doit montrer son chiffre ; ailleurs, le plus utile.
     const direct = vue === 'dernieres', tous = direct ? prets.filter((a) => a.actif && ((complet(a) && dansGroupe(a, groupe)) || trous.includes(a)) && garder(a)) : [];
     $('#bot').hidden = !direct; $('#liste').className = direct ? 'fil' : ''; if (direct) battement();
-    if (direct) $('#liste').replaceChildren(...fil(tous)); else $('#liste').replaceChildren(...liste.map((a, i) => ligne(a, i, tri === 'recent' ? (groupe === 'rapport' ? 'rendement' : 'm2') : tri, vue !== 'dernieres')));
+    $('#essai').hidden = !direct; $('#essai button').textContent = essai ? 'Arrêter l\'essai' : 'Voir un essai';
+    $('#essai span').textContent = essai ? 'Essai : ces biens sont inventés. Une vraie annonce y met fin toute seule.' : '';
+    if (direct && essai) { $('#liste').replaceChildren(...fil(preparer(essai.annonces, {}, Date.now()), essai.evenements)); $('#vide').hidden = $('#incompletes').hidden = $('#changements').hidden = true; return; }
+    if (direct) $('#liste').replaceChildren(...fil(tous, etat.evenements)); else $('#liste').replaceChildren(...liste.map((a, i) => ligne(a, i, tri === 'recent' ? (groupe === 'rapport' ? 'rendement' : 'm2') : tri, vue !== 'dernieres')));
     $('#incompletes').hidden = direct || !trous.length; $('#incompletes ol').replaceChildren(...trous.map((a, i) => ligne(a, i, 'm2', false)));
     $('#vide').hidden = (direct && tous.length > 0) || liste.length > 0 || (trous.length > 0 && !prets.some((a) => complet(a) && dansGroupe(a, groupe)));
     if (!$('#vide').hidden) messageVide(prets, vue);
@@ -217,8 +244,10 @@
 
   // ---------- données ----------
   function recevoir(e) {
+    const avant = neufs.size;
     if (etat && etat.derniere) { const connus = new Set(etat.annonces.map((a) => a.id)); for (const a of e.annonces) if (!connus.has(a.id)) neufs.add(a.id);
       for (const x of e.evenements || []) if (x.quoi === 'baisse' && x.quand > etat.derniere) neufs.add(`${x.id}-baisse`); }
+    if (neufs.size > avant) finirEssai();
     document.title = neufs.size ? `(${neufs.size}) Immo Bruxelles` : 'Immo Bruxelles';
     etat = e; luLe = Date.now(); memoire.ecrire('etat', e); Notifs.suivre(e.vapid).catch(() => {}); afficher();
   }

@@ -49,6 +49,9 @@ input[type=checkbox]{flex:none;width:20px;height:20px;accent-color:var(--plaque)
 #bot{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:.92rem;color:var(--doux)}
 #bot i{flex:none;width:10px;height:10px;border-radius:50%;background:var(--cher)}
 #bot.ok i{background:var(--bon)}
+#essai{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 16px}
+#essai span{color:var(--doux);font-size:.92rem}
+.fiche>strong{overflow-wrap:anywhere}
 #liste.fil>li{display:grid;grid-template-columns:40px minmax(0,1fr);gap:0 14px;padding:12px 0;border:0}
 #liste.fil>.jour{display:flex;align-items:center;gap:12px;color:var(--doux);font-size:.85rem;padding:16px 0 4px}
 .jour::before,.jour::after{content:"";flex:1;border-top:1px solid var(--trait)}

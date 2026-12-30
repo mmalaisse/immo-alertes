@@ -1,6 +1,6 @@
 // Fonctionne hors ligne (réseau d'abord) et affiche les notifications. L'envoi reçu est vide :
 // ce fichier va chercher le texte auprès du script Google, avec la clé gardée sur l'appareil.
-const C = 'immo-alertes-v3', PRIVE = 'immo-alertes-prive', PAGE = self.registration.scope;
+const C = 'immo-alertes-v4', PRIVE = 'immo-alertes-prive', PAGE = self.registration.scope;
 const FICHIERS = ['./', './style.css', './app.js', './pont.js', './notifs.js', './commun/communes.js', './commun/calculs.js', './manifest.webmanifest', './icon-192.png'];
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(C).then((c) => Promise.all(FICHIERS.map((u) => c.add(u).catch(() => {}))))); });
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
