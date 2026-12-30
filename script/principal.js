@@ -1,6 +1,6 @@
 const PROPS = PropertiesService.getScriptProperties();
-const VERSION = 1, SITE = 'https://mmalaisse.github.io/immo-alertes/', FUSEAU = 'Europe/Brussels';
-const FENETRE = 60, GARDE = 120, MAX_MAILS = 40, PAUSE = 20000, FRAIS = 12000, TEMPS = 240000;
+const VERSION = 2, SITE = 'https://mmalaisse.github.io/immo-alertes/', FUSEAU = 'Europe/Brussels';
+const FENETRE = 60, GARDE = 120, MAX_MAILS = 40, PAUSE = 20000, FRAIS = 12000, PHOTOS = 300, TEMPS = 240000;
 const PUSH_OK = /^https:\/\/(?:fcm\.googleapis\.com|(?:[a-z0-9-]+\.)*push\.services\.mozilla\.com|(?:[a-z0-9-]+\.)+notify\.windows\.com|(?:[a-z0-9-]+\.)*push\.apple\.com)\//;
 const OUTILS = {
   sha256: (o) => Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, o.map((x) => ((x & 255) > 127 ? (x & 255) - 256 : x & 255))).map((x) => x & 255),
@@ -78,6 +78,8 @@ function lireAlertes(d, debut) {
   d.nonLus = d.nonLus.filter((m) => d.mails[m.id]);
   const maintenant = Date.now(), f = Annonces.fusionner(d.annonces, entrantes);
   d.annonces = f.annonces.filter((a) => Calculs.joursDepuis(a.derniere, maintenant) <= GARDE);
+  // La place est comptée chez Google : seules les annonces les plus récentes gardent leur photo.
+  d.annonces.filter((a) => a.photo).sort((x, y) => (x.derniere < y.derniere ? 1 : -1)).slice(PHOTOS).forEach((a) => { a.photo = null; });
   const quand = new Date(maintenant).toISOString(), restent = (id) => d.annonces.some((a) => a.id === id);
   const evts = f.nouvelles.filter(restent).map((id) => ({ quand, id, quoi: 'nouveau' })).concat(f.baisses.filter(restent).map((id) => ({ quand, id, quoi: 'baisse' })));
   d.evenements = evts.concat(d.evenements).filter((e) => restent(e.id)).slice(0, 200);

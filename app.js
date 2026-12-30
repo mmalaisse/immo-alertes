@@ -88,10 +88,12 @@
     const loyers = a.rapport && [a.loyer ? `${euros(a.loyer)} de loyers par mois` : 'loyers manquants', a.rendement && `${pc(a.rendement)} brut`, a.loue === true && 'déjà loué'].filter(Boolean).join(', ');
     const heure = el('time', '', quand(a.premiere, new Date(t).toISOString())); heure.dateTime = new Date(t).toISOString(); heure.title = new Date(t).toLocaleString('fr-BE');
     const avatar = el('img', 'avatar'); avatar.src = 'icon-192.png'; avatar.alt = '';
+    let photo = null; const url = a.exemple ? 'exemple.svg' : a.photo;
+    if (url) { photo = el('img', 'photo'); photo.alt = ''; photo.referrerPolicy = 'no-referrer'; photo.addEventListener('error', () => photo.remove()); photo.src = url; }
     const cle = `${a.id}-${quoi}`, n = el('li', neuf && !animes.has(cle) ? 'neuf' : '', [avatar, el('div', 'corps', [
       el('div', 'entete', [el('strong', '', 'Immo'), el('span', 'bot', 'BOT'), quoi === 'nouveau' && !a.arrivee ? el('time', '', quand(a.premiere)) : heure, neuf && el('span', 'badge', a.exemple ? 'Exemple' : 'Nouveau')]),
       el('p', '', phrase),
-      el('div', `fiche${quoi === 'baisse' ? ' baisse' : a.rapport ? ' rapport' : ''}`, [a.exemple ? el('strong', '', titre) : versAnnonce(a.id, titre), prix, el('div', 'details', `${lieu(a)}, ${infos}`), loyers && el('div', 'details', loyers), medianeTexte(a), a.ecart < -0.45 && el('div', 'details alerte', 'Prix très bas : vérifie la surface et l\'état.'), quoi === 'nouveau' && !a.exemple && el('div', 'bien', formulaire(a))]),
+      el('div', `fiche${quoi === 'baisse' ? ' baisse' : a.rapport ? ' rapport' : ''}`, [photo, a.exemple ? el('strong', '', titre) : versAnnonce(a.id, titre), prix, el('div', 'details', `${lieu(a)}, ${infos}`), loyers && el('div', 'details', loyers), medianeTexte(a), a.ecart < -0.45 && el('div', 'details alerte', 'Prix très bas : vérifie la surface et l\'état.'), quoi === 'nouveau' && !a.exemple && el('div', 'bien', formulaire(a))]),
     ])]);
     animes.add(cle); return n;
   }

@@ -6,6 +6,12 @@
   const code = (n) => (n > 0 && n < 0x110000 ? String.fromCodePoint(n) : ' ');
   const entites = (s) => s.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|(\w{2,8}));/gi, (t, d, h, n) => (d ? code(Number(d)) : h ? code(parseInt(h, 16)) : ENTITES[n] || ENTITES[n.toLowerCase()] || ' '));
 
+  // Photo d'une annonce : une image hébergée par Immoweb, ni logo, ni icône, ni image de suivi.
+  function lirePhoto(balise) {
+    const s = /\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(balise), l = /\swidth\s*=\s*["']?(\d+)(?![\d%])/i.exec(balise), u = s ? entites(s[1] || s[2] || '').trim() : '';
+    return Annonces.photo(u) && !(l && Number(l[1]) < 80) && !/logo|icon|pixel|spacer|\/open\b/i.test(u) ? u : null;
+  }
+
   // Mail → texte continu (une balise = un saut de ligne) et position de chaque lien.
   function aplatir(html) {
     const propre = String(html).replace(/<!--[\s\S]*?-->/g, '').replace(/<(style|script|head|title)\b[\s\S]*?<\/\1\s*>/gi, '')
@@ -17,6 +23,7 @@
       ajouter(propre.slice(i, m.index)); i = m.index + m[0].length;
       const h = /^<a\s[^>]*?href\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(m[0]);
       if (h) { ouvert = { href: entites(h[1] || h[2] || '').trim(), debut: texte.length }; liens.push(ouvert); }
+      if (ouvert && !ouvert.photo && /^<img\s/i.test(m[0])) ouvert.photo = lirePhoto(m[0]);
       texte += '\n';
       if (ouvert && /^<\/a/i.test(m[0])) { ouvert.fin = texte.length; ouvert = null; }
     }
@@ -109,7 +116,7 @@
           c = vus[l.href] || null;
         }
       }
-      if (c) { if (!c.location) cibles.push({ ...c, debut: l.debut, fin: l.fin }); }
+      if (c) { if (!c.location) cibles.push({ ...c, debut: l.debut, fin: l.fin, photo: l.photo || null }); }
       else { const h = /^https?:\/\/([^/?#]+)/i.exec(l.href); if (h && inconnus.indexOf(h[1]) < 0) inconnus.push(h[1].toLowerCase()); }
     }
     const argent = /€|\bEUR\b/.test(texte);
@@ -117,7 +124,7 @@
 
     // Les liens qui se suivent vers la même annonce forment une carte.
     const cartes = [];
-    for (const c of cibles) { const d = cartes[cartes.length - 1]; if (d && d.id === c.id) d.fin = c.fin; else cartes.push({ ...c }); }
+    for (const c of cibles) { const d = cartes[cartes.length - 1]; if (d && d.id === c.id) { d.fin = c.fin; d.photo = d.photo || c.photo; } else cartes.push({ ...c }); }
     const ids = cartes.map((c) => c.id), repetee = (id) => ids.indexOf(id) !== ids.lastIndexOf(id);
     // Deux mises en page possibles : le texte suit le lien (A) ou le précède (B). On ne tranche que si c'est sans ambiguïté.
     const lire = (bornes) => cartes.map((c, i) => {
@@ -140,8 +147,8 @@
       if (l && l.bon) {
         bonnes++;
         const b = l.champs;
-        annonces.push({ id: c.id, type: c.type === 'autre' && b.logements > 1 ? 'immeuble' : c.type, cp: b.cp, prix: b.prix, surface: b.surface, chambres: b.chambres, peb: b.peb, special: b.special, loyer: b.loyer, logements: b.logements, loue: b.loue });
-      } else { douteuses++; annonces.push({ id: c.id, type: c.type, cp: c.cp }); }
+        annonces.push({ id: c.id, type: c.type === 'autre' && b.logements > 1 ? 'immeuble' : c.type, cp: b.cp, prix: b.prix, surface: b.surface, chambres: b.chambres, peb: b.peb, special: b.special, loyer: b.loyer, logements: b.logements, loue: b.loue, photo: c.photo });
+      } else { douteuses++; annonces.push({ id: c.id, type: c.type, cp: c.cp, photo: c.photo }); }
     });
     if (!annonces.length) return { etat: 'autre', raison: null, annonces, douteuses }; // que des biens hors zone
     return { etat: bonnes ? 'lu' : 'nonLu', raison: bonnes ? null : 'prix impossibles à relier aux annonces sans risque d\'erreur', annonces, douteuses };

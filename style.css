@@ -51,6 +51,7 @@ input[type=checkbox]{flex:none;width:20px;height:20px;accent-color:var(--plaque)
 #bot.ok i{background:var(--bon)}
 #essai{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 16px}
 #essai span{color:var(--doux);font-size:.92rem}
+.photo{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:4px;margin:0 0 10px;background:var(--trait)}
 .fiche>strong{overflow-wrap:anywhere}
 #liste.fil>li{display:grid;grid-template-columns:40px minmax(0,1fr);gap:0 14px;padding:12px 0;border:0}
 #liste.fil>.jour{display:flex;align-items:center;gap:12px;color:var(--doux);font-size:.85rem;padding:16px 0 4px}

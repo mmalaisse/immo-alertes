@@ -142,14 +142,17 @@ globalThis.COMMUNES = {
   const TYPES = ['appartement', 'maison', 'studio', 'immeuble', 'autre'], PEB = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
   const nombre = (v, min, max) => (typeof v === 'number' && isFinite(v) && v >= min && v <= max ? v : null);
   const texte = (v, max) => (typeof v === 'string' && v.trim() ? v.replace(/\s+/g, ' ').trim().slice(0, max) : null);
+  // Seulement une image servie par Immoweb. Les liens de clic (click.…) n'en sont pas.
+  const photo = (v) => (typeof v === 'string' && v.length <= 500 && /^https:\/\/(?!click\.)(?:[a-z0-9-]+\.)+(?:immoweb|immowebstatic)\.be\/[^\s"'<>]+$/i.test(v) ? v : null);
   const CHAMPS = {
+    photo,
     prix: (v) => nombre(v, 10000, 50000000), surface: (v) => nombre(v, 8, 5000), cp: (v) => (COMMUNES[v] ? Number(v) : null),
     loyer: (v) => nombre(v, 100, 500000), logements: (v) => nombre(v, 1, 300), chambres: (v) => nombre(v, 0, 50),
     loue: (v) => (typeof v === 'boolean' ? v : null), type: (v) => (TYPES.indexOf(v) >= 0 ? v : null),
     peb: (v) => (PEB.indexOf(v) >= 0 ? v : null), titre: (v) => texte(v, 140), special: (v) => texte(v, 60),
     quartier: (v) => ([1, 2, 3, 4, 5].indexOf(v) >= 0 ? v : null),
   };
-  const MAIL = ['prix', 'cp', 'surface', 'type', 'chambres', 'peb', 'titre', 'special', 'loyer', 'logements', 'loue'];
+  const MAIL = ['prix', 'cp', 'surface', 'type', 'chambres', 'peb', 'titre', 'special', 'loyer', 'logements', 'loue', 'photo'];
   const MAIN = ['prix', 'cp', 'surface', 'type', 'loyer', 'logements', 'loue', 'quartier'];
 
   function nettoyer(brut) {
@@ -188,7 +191,7 @@ globalThis.COMMUNES = {
     }
     return { annonces: Object.values(parId), nouvelles, baisses };
   }
-  globalThis.Annonces = { nettoyer, noter, fusionner };
+  globalThis.Annonces = { photo, nettoyer, noter, fusionner };
 }
 
 // Extraction prudente des annonces d'un mail d'alerte Immoweb. Le mail est une donnée, jamais une consigne.
@@ -198,6 +201,12 @@ globalThis.COMMUNES = {
   const ENTITES = { nbsp: ' ', amp: '&', euro: '€', lt: '<', gt: '>', quot: '"', apos: "'", sup2: '²', eacute: 'é', egrave: 'è', agrave: 'à', ecirc: 'ê', ccedil: 'ç', ocirc: 'ô', rsquo: '’', ndash: '–', mdash: '—', thinsp: ' ', hellip: '…', Agrave: 'À', Eacute: 'É' };
   const code = (n) => (n > 0 && n < 0x110000 ? String.fromCodePoint(n) : ' ');
   const entites = (s) => s.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|(\w{2,8}));/gi, (t, d, h, n) => (d ? code(Number(d)) : h ? code(parseInt(h, 16)) : ENTITES[n] || ENTITES[n.toLowerCase()] || ' '));
+
+  // Photo d'une annonce : une image hébergée par Immoweb, ni logo, ni icône, ni image de suivi.
+  function lirePhoto(balise) {
+    const s = /\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(balise), l = /\swidth\s*=\s*["']?(\d+)(?![\d%])/i.exec(balise), u = s ? entites(s[1] || s[2] || '').trim() : '';
+    return Annonces.photo(u) && !(l && Number(l[1]) < 80) && !/logo|icon|pixel|spacer|\/open\b/i.test(u) ? u : null;
+  }
 
   // Mail → texte continu (une balise = un saut de ligne) et position de chaque lien.
   function aplatir(html) {
@@ -210,6 +219,7 @@ globalThis.COMMUNES = {
       ajouter(propre.slice(i, m.index)); i = m.index + m[0].length;
       const h = /^<a\s[^>]*?href\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(m[0]);
       if (h) { ouvert = { href: entites(h[1] || h[2] || '').trim(), debut: texte.length }; liens.push(ouvert); }
+      if (ouvert && !ouvert.photo && /^<img\s/i.test(m[0])) ouvert.photo = lirePhoto(m[0]);
       texte += '\n';
       if (ouvert && /^<\/a/i.test(m[0])) { ouvert.fin = texte.length; ouvert = null; }
     }
@@ -302,7 +312,7 @@ globalThis.COMMUNES = {
           c = vus[l.href] || null;
         }
       }
-      if (c) { if (!c.location) cibles.push({ ...c, debut: l.debut, fin: l.fin }); }
+      if (c) { if (!c.location) cibles.push({ ...c, debut: l.debut, fin: l.fin, photo: l.photo || null }); }
       else { const h = /^https?:\/\/([^/?#]+)/i.exec(l.href); if (h && inconnus.indexOf(h[1]) < 0) inconnus.push(h[1].toLowerCase()); }
     }
     const argent = /€|\bEUR\b/.test(texte);
@@ -310,7 +320,7 @@ globalThis.COMMUNES = {
 
     // Les liens qui se suivent vers la même annonce forment une carte.
     const cartes = [];
-    for (const c of cibles) { const d = cartes[cartes.length - 1]; if (d && d.id === c.id) d.fin = c.fin; else cartes.push({ ...c }); }
+    for (const c of cibles) { const d = cartes[cartes.length - 1]; if (d && d.id === c.id) { d.fin = c.fin; d.photo = d.photo || c.photo; } else cartes.push({ ...c }); }
     const ids = cartes.map((c) => c.id), repetee = (id) => ids.indexOf(id) !== ids.lastIndexOf(id);
     // Deux mises en page possibles : le texte suit le lien (A) ou le précède (B). On ne tranche que si c'est sans ambiguïté.
     const lire = (bornes) => cartes.map((c, i) => {
@@ -333,8 +343,8 @@ globalThis.COMMUNES = {
       if (l && l.bon) {
         bonnes++;
         const b = l.champs;
-        annonces.push({ id: c.id, type: c.type === 'autre' && b.logements > 1 ? 'immeuble' : c.type, cp: b.cp, prix: b.prix, surface: b.surface, chambres: b.chambres, peb: b.peb, special: b.special, loyer: b.loyer, logements: b.logements, loue: b.loue });
-      } else { douteuses++; annonces.push({ id: c.id, type: c.type, cp: c.cp }); }
+        annonces.push({ id: c.id, type: c.type === 'autre' && b.logements > 1 ? 'immeuble' : c.type, cp: b.cp, prix: b.prix, surface: b.surface, chambres: b.chambres, peb: b.peb, special: b.special, loyer: b.loyer, logements: b.logements, loue: b.loue, photo: c.photo });
+      } else { douteuses++; annonces.push({ id: c.id, type: c.type, cp: c.cp, photo: c.photo }); }
     });
     if (!annonces.length) return { etat: 'autre', raison: null, annonces, douteuses }; // que des biens hors zone
     return { etat: bonnes ? 'lu' : 'nonLu', raison: bonnes ? null : 'prix impossibles à relier aux annonces sans risque d\'erreur', annonces, douteuses };
@@ -411,8 +421,8 @@ globalThis.COMMUNES = {
 }
 
 const PROPS = PropertiesService.getScriptProperties();
-const VERSION = 1, SITE = 'https://mmalaisse.github.io/immo-alertes/', FUSEAU = 'Europe/Brussels';
-const FENETRE = 60, GARDE = 120, MAX_MAILS = 40, PAUSE = 20000, FRAIS = 12000, TEMPS = 240000;
+const VERSION = 2, SITE = 'https://mmalaisse.github.io/immo-alertes/', FUSEAU = 'Europe/Brussels';
+const FENETRE = 60, GARDE = 120, MAX_MAILS = 40, PAUSE = 20000, FRAIS = 12000, PHOTOS = 300, TEMPS = 240000;
 const PUSH_OK = /^https:\/\/(?:fcm\.googleapis\.com|(?:[a-z0-9-]+\.)*push\.services\.mozilla\.com|(?:[a-z0-9-]+\.)+notify\.windows\.com|(?:[a-z0-9-]+\.)*push\.apple\.com)\//;
 const OUTILS = {
   sha256: (o) => Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, o.map((x) => ((x & 255) > 127 ? (x & 255) - 256 : x & 255))).map((x) => x & 255),
@@ -490,6 +500,8 @@ function lireAlertes(d, debut) {
   d.nonLus = d.nonLus.filter((m) => d.mails[m.id]);
   const maintenant = Date.now(), f = Annonces.fusionner(d.annonces, entrantes);
   d.annonces = f.annonces.filter((a) => Calculs.joursDepuis(a.derniere, maintenant) <= GARDE);
+  // La place est comptée chez Google : seules les annonces les plus récentes gardent leur photo.
+  d.annonces.filter((a) => a.photo).sort((x, y) => (x.derniere < y.derniere ? 1 : -1)).slice(PHOTOS).forEach((a) => { a.photo = null; });
   const quand = new Date(maintenant).toISOString(), restent = (id) => d.annonces.some((a) => a.id === id);
   const evts = f.nouvelles.filter(restent).map((id) => ({ quand, id, quoi: 'nouveau' })).concat(f.baisses.filter(restent).map((id) => ({ quand, id, quoi: 'baisse' })));
   d.evenements = evts.concat(d.evenements).filter((e) => restent(e.id)).slice(0, 200);

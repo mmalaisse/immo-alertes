@@ -3,14 +3,17 @@
   const TYPES = ['appartement', 'maison', 'studio', 'immeuble', 'autre'], PEB = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
   const nombre = (v, min, max) => (typeof v === 'number' && isFinite(v) && v >= min && v <= max ? v : null);
   const texte = (v, max) => (typeof v === 'string' && v.trim() ? v.replace(/\s+/g, ' ').trim().slice(0, max) : null);
+  // Seulement une image servie par Immoweb. Les liens de clic (click.…) n'en sont pas.
+  const photo = (v) => (typeof v === 'string' && v.length <= 500 && /^https:\/\/(?!click\.)(?:[a-z0-9-]+\.)+(?:immoweb|immowebstatic)\.be\/[^\s"'<>]+$/i.test(v) ? v : null);
   const CHAMPS = {
+    photo,
     prix: (v) => nombre(v, 10000, 50000000), surface: (v) => nombre(v, 8, 5000), cp: (v) => (COMMUNES[v] ? Number(v) : null),
     loyer: (v) => nombre(v, 100, 500000), logements: (v) => nombre(v, 1, 300), chambres: (v) => nombre(v, 0, 50),
     loue: (v) => (typeof v === 'boolean' ? v : null), type: (v) => (TYPES.indexOf(v) >= 0 ? v : null),
     peb: (v) => (PEB.indexOf(v) >= 0 ? v : null), titre: (v) => texte(v, 140), special: (v) => texte(v, 60),
     quartier: (v) => ([1, 2, 3, 4, 5].indexOf(v) >= 0 ? v : null),
   };
-  const MAIL = ['prix', 'cp', 'surface', 'type', 'chambres', 'peb', 'titre', 'special', 'loyer', 'logements', 'loue'];
+  const MAIL = ['prix', 'cp', 'surface', 'type', 'chambres', 'peb', 'titre', 'special', 'loyer', 'logements', 'loue', 'photo'];
   const MAIN = ['prix', 'cp', 'surface', 'type', 'loyer', 'logements', 'loue', 'quartier'];
 
   function nettoyer(brut) {
@@ -49,5 +52,5 @@
     }
     return { annonces: Object.values(parId), nouvelles, baisses };
   }
-  globalThis.Annonces = { nettoyer, noter, fusionner };
+  globalThis.Annonces = { photo, nettoyer, noter, fusionner };
 }

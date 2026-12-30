@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../commun/communes.js';
+import '../script/annonces.js';
 import '../script/extraire.js';
 import { lien, page, carte } from './exemples.mjs';
 const { extraire, lireLien, lireDansLien, lienDeSuivi, montants, lireBloc } = globalThis.Extraction;
@@ -34,7 +35,7 @@ test('surface : terrain écarté, deux surfaces = inconnue', () => {
 test('carte image + texte + bouton', () => {
   const r = lire(carte({ id: 22000001 }) + carte({ id: 22000002, prix: '€ 310.000', cp: 1180, plus: '110 m²', type: 'maison' }));
   assert.equal(r.etat, 'lu');
-  assert.deepEqual(r.annonces[0], { id: '22000001', type: 'appartement', cp: 1090, prix: 250000, surface: 85, chambres: 2, peb: null, special: null, loyer: null, logements: null, loue: null });
+  assert.deepEqual(r.annonces[0], { id: '22000001', type: 'appartement', cp: 1090, prix: 250000, surface: 85, chambres: 2, peb: null, special: null, loyer: null, logements: null, loue: null, photo: null });
   assert.deepEqual([r.annonces[1].cp, r.annonces[1].prix, r.annonces[1].type], [1180, 310000, 'maison']);
 });
 const a = (id, cp = 1020) => `<a href="${lien(id, cp)}">Voir</a>`;
@@ -74,4 +75,15 @@ test('mail illisible compté, mail sans annonce mis de côté', () => {
 test('mail en texte seul : les chiffres du lien ne deviennent ni prix ni code postal', () => {
   const r = extraire({ texte: `Appartement 85 m²\n250.000 €\n${lien(22000001)}\n` });
   assert.deepEqual(ids(r), [['22000001', 250000]]);
+});
+test('photo : la première image du lien de l\'annonce, servie par Immoweb', () => {
+  const c = (id, src, plus = '') => `<table><tr><td><a href="${lien(id)}"><img ${plus} src="${src}"></a></td><td><b>2${id % 10}0.000 €</b> 85 m²</td></tr></table>`, P = 'https://media-resize.immowebstatic.be/classifieds/a/1.jpg?w=1&amp;h=2';
+  const f = (html) => Extraction.extraire({ html: page(html) }, () => null).annonces.map((a) => a.photo);
+  assert.deepEqual(f(`<img src="https://image.my.immoweb.be/banniere.png">${c(22000001, P)}${c(22000002, 'https://image.my.immoweb.be/lib/2.jpg', 'width="100%"')}`), ['https://media-resize.immowebstatic.be/classifieds/a/1.jpg?w=1&h=2', 'https://image.my.immoweb.be/lib/2.jpg']);
+  for (const [src, plus] of [['https://ailleurs.be/1.jpg'], ['http://image.my.immoweb.be/1.jpg'], ['https://immoweb.be.ailleurs.be/1.jpg'], ['https://click.my.immoweb.be/open.aspx'], ['https://image.my.immoweb.be/logo.png'], ['https://image.my.immoweb.be/x.png', 'width="1"']]) assert.deepEqual(f(c(22000003, src, plus)), [null], src);
+});
+test('version : index.html et sw.js portent le même numéro', async () => {
+  const { readFileSync } = await import('node:fs'), l = (x) => readFileSync(new URL(`../${x}`, import.meta.url), 'utf8');
+  const v = /immo-alertes-v(\d+)/.exec(l('sw.js'))[1], n = [...l('index.html').matchAll(/(?:src|href)="[^":]+\.(?:js|css)(\?v=(\d+))?"/g)].map((m) => m[2]);
+  assert.ok(n.length > 3 && n.every((x) => x === v));
 });
