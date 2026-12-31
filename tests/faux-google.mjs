@@ -19,7 +19,7 @@ export function fauxGoogle({ boite = [], fetch = () => ({ code: 201 }) } = {}) {
     LockService: { getScriptLock: () => ({ tryLock: () => !monde.occupe, releaseLock() {} }) },
     ScriptApp: {
       getProjectTriggers: () => declencheurs,
-      newTrigger: (f) => { const t = { timeBased: () => t, everyMinutes: (n) => { t.n = n; return t; }, create: () => declencheurs.push({ minutes: t.n, getHandlerFunction: () => f }) }; return t; },
+      newTrigger: (f) => { const t = { timeBased: () => t, everyDays: (n) => { t.jours = n; return t; }, atHour: (h) => { t.heure = h; return t; }, create: () => declencheurs.push({ jours: t.jours, heure: t.heure, getHandlerFunction: () => f }) }; return t; },
       deleteTrigger: (t) => declencheurs.splice(declencheurs.indexOf(t), 1),
     },
     Utilities: {

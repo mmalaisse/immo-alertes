@@ -1,7 +1,7 @@
 // Calculs purs, partagés entre le site, le script Google et les tests.
 // Pas de URL, Intl ni ??= ici : le script Google ne les connaît pas tous.
 {
-  const JOUR = 86400000, DUREE = 60, TAILLE = 10, MINIMUM = 5;
+  const JOUR = 86400000, DUREE = 60, TAILLE = 10, MINIMUM = 5, RYTHME = 3; // RYTHME : jours entre deux lectures automatiques
   // Arrêts distincts par code postal, comptés dans OpenStreetMap le 29/12/2026 (© les contributeurs d'OpenStreetMap, ODbL).
   const ZONES = {
     1020: { nom: 'Laeken', metro: 6, train: 2, tram: 20, bus: 35 },
@@ -113,5 +113,5 @@
     return c;
   }
 
-  globalThis.Calculs = { ZONES, DUREE, TAILLE, MINIMUM, TRIS, communeDe, joursDepuis, mediane, transports, estRapport, rendement, potentiel, scoreVente, completer, preparer, complet, dansGroupe, note, selection, trier, comparer };
+  globalThis.Calculs = { ZONES, RYTHME, DUREE, TAILLE, MINIMUM, TRIS, communeDe, joursDepuis, mediane, transports, estRapport, rendement, potentiel, scoreVente, completer, preparer, complet, dansGroupe, note, selection, trier, comparer };
 }

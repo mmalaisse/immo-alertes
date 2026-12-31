@@ -71,7 +71,7 @@
     ]);
   }
 
-  // ---------- le fil « En direct » : un message par nouveau bien et par baisse de prix, le plus récent en haut ----------
+  // ---------- le fil « Nouveautés » : un message par nouveau bien et par baisse de prix, le plus récent en haut ----------
   function messages(biens, evenements) {
     const parId = new Map(biens.map((a) => [a.id, a]));
     const m = biens.map((a) => ({ a, quoi: 'nouveau', t: a.arrivee ? Date.parse(a.arrivee) : Date.parse(`${a.premiere}T12:00`) }));
@@ -126,10 +126,12 @@
   }
   $('#essai button').addEventListener('click', () => { if (essai) finirEssai(); else lancerEssai(); afficher(); });
 
+  // Lecture automatique tous les RYTHME jours, retentée le lendemain en cas de panne : au-delà, elle est arrêtée.
+  const enRetard = () => Boolean(etat && etat.derniere) && Date.now() - Date.parse(etat.derniere) > (Calculs.RYTHME + 2) * 86400000;
   function battement() {
-    const p = $('#bot'), t = etat && etat.derniere ? Date.now() - Date.parse(etat.derniere) : null, ok = t != null && t < 10 * 60000 && !etat.erreur && !coupe;
+    const p = $('#bot'), t = etat && etat.derniere ? Date.parse(etat.derniere) : null, ok = t != null && !enRetard() && !etat.erreur && !coupe;
     p.className = ok ? 'ok' : 'arret';
-    p.querySelector('span').textContent = coupe ? 'Connexion perdue, je réessaie tout seul.' : t == null ? 'Première lecture en cours…' : etat.erreur ? `Lecture en panne : ${etat.erreur}` : ok ? `En direct. Boîte regardée ${t < 60000 ? 'à l\'instant' : `il y a ${Math.floor(t / 60000)} min`}.` : 'La lecture automatique est arrêtée.';
+    p.querySelector('span').textContent = coupe ? 'Le script Google n\'a pas répondu. Clique sur « Actualiser » pour réessayer.' : t == null ? 'Pas encore lu. Clique sur « Actualiser ».' : etat.erreur ? `Lecture en panne : ${etat.erreur}` : ok ? `Prochaine lecture automatique : ${jourDe(Math.max(t + Calculs.RYTHME * 86400000, Date.now()))}, vers 8 h. Pour lire tes mails maintenant, clique sur « Actualiser ».` : 'La lecture automatique est arrêtée. Clique sur « Actualiser ».';
   }
 
   // Seuls les trous laissés par le mail sont modifiables, plus la note du quartier.
@@ -201,7 +203,7 @@
     const [t, u] = RECHERCHES[groupe === 'rapport' ? 1 : 0];
     s.replaceChildren(el('h2', '', groupe === 'rapport' ? 'Pas encore de maison de rapport' : 'Pas encore d\'annonces'),
       el('p', '', 'Le site se remplit avec les mails d\'alerte envoyés à ton adresse dédiée. Vérifie que cette alerte existe :'),
-      el('ol', '', [el('li', '', lienVers(u, `Ouvre la recherche « ${t} » sur Immoweb`)), el('li', '', 'Connecte-toi avec l\'adresse dédiée, enregistre la recherche et active l\'alerte par e-mail.'), el('li', '', 'Au premier mail reçu, le bot poste les biens ici tout seul.')]));
+      el('ol', '', [el('li', '', lienVers(u, `Ouvre la recherche « ${t} » sur Immoweb`)), el('li', '', 'Connecte-toi avec l\'adresse dédiée, enregistre la recherche et active l\'alerte par e-mail.'), el('li', '', 'Quand un mail est arrivé, clique sur « Actualiser », ou attends la lecture automatique, tous les 3 jours.')]));
   }
 
   function afficherReglages() {
@@ -222,7 +224,7 @@
     const relie = Pont.relie, vue = vueActuelle();
     $('#maj').hidden = !relie; $('#demarrer').hidden = relie; $('#reglages').hidden = !relie || vue !== 'reglages'; $('#biens').hidden = !relie || vue === 'reglages';
     if (!relie) return;
-    const vieux = etat && etat.derniere && Date.now() - Date.parse(etat.derniere) > 2 * 3600000;
+    const vieux = enRetard();
     $('#etat').textContent = !etat ? 'Chargement…' : [etat.derniere ? `Lu le ${new Date(etat.derniere).toLocaleString('fr-BE', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}` : 'Pas encore lu', etat.nonLus.length && `${pluriel(etat.nonLus.length, 'mail non lu', 'mails non lus')} par le site`, vieux && 'la lecture automatique est arrêtée'].filter(Boolean).join(', ');
     if (vue === 'reglages') return afficherReglages();
     if (!etat) { $('#liste').replaceChildren(); return; }
@@ -257,7 +259,7 @@
     document.title = neufs.size ? `(${neufs.size}) Immo Bruxelles` : 'Immo Bruxelles';
     etat = e; luLe = Date.now(); memoire.ecrire('etat', e); Notifs.suivre(e.vapid).catch(() => {}); afficher();
   }
-  async function charger() { if (!Pont.relie || enCours || demande) return; demande = true; try { const e = await Pont.appel('direct', { serie: etat && etat.evenements ? etat.serie : 0 }, undefined, 330000); coupe = false; if (e.inchange) { luLe = Date.now(); if (e.derniere) etat.derniere = e.derniere; afficher(); } else recevoir(e); } catch (e) { coupe = true; if (etat) battement(); else { direz(e.message, true); $('#etat').textContent = 'Non chargé'; } } finally { demande = false; } }
+  async function charger() { if (!Pont.relie || enCours || demande) return; demande = true; try { const e = await Pont.appel('etat', { serie: etat && etat.evenements ? etat.serie : 0 }, undefined, 330000); coupe = false; if (e.inchange) { luLe = Date.now(); if (e.derniere) etat.derniere = e.derniere; afficher(); } else recevoir(e); } catch (e) { coupe = true; if (etat) battement(); else { direz(e.message, true); $('#etat').textContent = 'Non chargé'; } } finally { demande = false; } }
   async function actualiser() {
     const b = $('#actualiser'); if (enCours) return;
     enCours = true; b.disabled = true; b.textContent = 'Lecture…'; direz('');
@@ -326,10 +328,9 @@
   });
 
   window.addEventListener('hashchange', () => { lireHash(); direz(''); afficher(); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - luLe > 20000) direct(); });
-  // Page ouverte : une question toutes les 15 secondes au script, qui regarde alors la boîte. Jamais pendant une saisie, pour ne rien effacer.
-  const direct = () => { if (!document.hidden && !$('.bien details[open]') && !document.activeElement.closest('.completer')) charger(); };
-  setInterval(direct, 15000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - luLe > 300000) reprendre(); });
+  // Retour sur la page : reprend ce que le script a déjà lu, sans regarder la boîte. Jamais pendant une saisie, pour ne rien effacer.
+  const reprendre = () => { if (!document.hidden && !$('.bien details[open]') && !document.activeElement.closest('.completer')) charger(); };
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data === 'dernieres') location.hash = '#dernieres'; charger(); });
   liensImmoweb('#liens-immoweb'); liensImmoweb('#liens-immoweb-2');
   monterFiltres(); lireHash(); afficher();

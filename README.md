@@ -7,7 +7,7 @@ Site personnel qui classe des biens à vendre à Bruxelles : https://mmalaisse.g
 ## Fonctionnement
 
 - Une boîte Gmail dédiée reçoit les alertes e-mail d'Immoweb. La boîte habituelle n'est jamais lue.
-- `script/Code.gs`, installé dans cette boîte avec Google Apps Script, lit ces mails (chaque minute, et toutes les 15 secondes quand le site est ouvert, action `direct`), garde les annonces et les sert au site avec une clé fixée par le premier appareil.
+- `script/Code.gs`, installé dans cette boîte avec Google Apps Script, lit ces mails (tous les 3 jours vers 8 h, `RYTHME` dans `commun/calculs.js`, ou tout de suite avec le bouton « Actualiser »), garde les annonces et les sert au site avec une clé fixée par le premier appareil.
 - Les pages d'Immoweb ne sont jamais lues par un programme : ses conditions l'interdisent. Au plus, l'en-tête de redirection d'un lien de suivi `*.immoweb.be` est lu.
 - Inconnu = `null`. Un prix, une surface, un loyer ou un code postal n'est jamais deviné ; il se complète à la main sur le site.
 - Notifications : le script envoie un push vide signé (VAPID), et `sw.js` va chercher le texte auprès du script.

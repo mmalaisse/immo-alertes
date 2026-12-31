@@ -2,7 +2,7 @@
 // Il ne lit que les mails envoyés par immoweb.be, n'envoie, ne modifie et ne supprime aucun mail,
 // et n'ouvre jamais les pages d'Immoweb. Fichier fabriqué par outils/construire.mjs.
 
-// À exécuter une fois : demande l'autorisation, programme la lecture chaque minute et fait la première.
+// À exécuter une fois : demande l'autorisation, programme la lecture tous les 3 jours et fait la première.
 function installer() {
   assurerDeclencheur(); clesVapid(); lectureAutomatique();
   const d = lireDonnees();
@@ -22,7 +22,7 @@ globalThis.COMMUNES = {
 // Calculs purs, partagés entre le site, le script Google et les tests.
 // Pas de URL, Intl ni ??= ici : le script Google ne les connaît pas tous.
 {
-  const JOUR = 86400000, DUREE = 60, TAILLE = 10, MINIMUM = 5;
+  const JOUR = 86400000, DUREE = 60, TAILLE = 10, MINIMUM = 5, RYTHME = 3; // RYTHME : jours entre deux lectures automatiques
   // Arrêts distincts par code postal, comptés dans OpenStreetMap le 29/12/2026 (© les contributeurs d'OpenStreetMap, ODbL).
   const ZONES = {
     1020: { nom: 'Laeken', metro: 6, train: 2, tram: 20, bus: 35 },
@@ -134,7 +134,7 @@ globalThis.COMMUNES = {
     return c;
   }
 
-  globalThis.Calculs = { ZONES, DUREE, TAILLE, MINIMUM, TRIS, communeDe, joursDepuis, mediane, transports, estRapport, rendement, potentiel, scoreVente, completer, preparer, complet, dansGroupe, note, selection, trier, comparer };
+  globalThis.Calculs = { ZONES, RYTHME, DUREE, TAILLE, MINIMUM, TRIS, communeDe, joursDepuis, mediane, transports, estRapport, rendement, potentiel, scoreVente, completer, preparer, complet, dansGroupe, note, selection, trier, comparer };
 }
 
 // Validation et fusion. Inconnu = null, jamais deviné.
@@ -452,7 +452,7 @@ globalThis.COMMUNES = {
 
 const PROPS = PropertiesService.getScriptProperties();
 const VERSION = 3, SITE = 'https://mmalaisse.github.io/immo-alertes/', FUSEAU = 'Europe/Brussels';
-const FENETRE = 60, GARDE = 120, MAX_MAILS = 40, PAUSE = 20000, FRAIS = 12000, PHOTOS = 300, TEMPS = 240000;
+const FENETRE = 60, GARDE = 120, MAX_MAILS = 40, PAUSE = 20000, PHOTOS = 300, TEMPS = 240000;
 const PUSH_OK = /^https:\/\/(?:fcm\.googleapis\.com|(?:[a-z0-9-]+\.)*push\.services\.mozilla\.com|(?:[a-z0-9-]+\.)+notify\.windows\.com|(?:[a-z0-9-]+\.)*push\.apple\.com)\//;
 const OUTILS = {
   sha256: (o) => Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, o.map((x) => ((x & 255) > 127 ? (x & 255) - 256 : x & 255))).map((x) => x & 255),
@@ -594,10 +594,10 @@ function composer(d, depuis) {
 
 // ---------- ce que le site peut demander ----------
 function assurerDeclencheur() {
-  const miens = ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'lectureAutomatique');
-  if (miens.length === 1 && PROPS.getProperty('CADENCE') === '1') return;
-  miens.forEach((t) => ScriptApp.deleteTrigger(t)); // l'ancien passait toutes les 5 minutes
-  ScriptApp.newTrigger('lectureAutomatique').timeBased().everyMinutes(1).create(); PROPS.setProperty('CADENCE', '1');
+  const miens = ScriptApp.getProjectTriggers().filter((t) => ['lectureAutomatique', 'lectureProgrammee'].indexOf(t.getHandlerFunction()) >= 0);
+  if (miens.length === 1 && miens[0].getHandlerFunction() === 'lectureProgrammee') return;
+  miens.forEach((t) => ScriptApp.deleteTrigger(t)); // l'ancien passait chaque minute
+  ScriptApp.newTrigger('lectureProgrammee').timeBased().everyDays(1).atHour(8).create();
 }
 const serie = () => JSON.parse(PROPS.getProperty('DONNEES') || '{"serie":0}').serie;
 const derniereLecture = (d) => { const p = PROPS.getProperty('PASSAGE'); return p && (!d || !d.derniere || p > d.derniere) ? p : d && d.derniere; };
@@ -607,13 +607,8 @@ function etat(d) {
 }
 const ACTIONS = {
   jumeler: () => { assurerDeclencheur(); return true; },
-  // Site ouvert : regarde la boîte tout de suite si le dernier passage date un peu, sans attendre le déclencheur.
-  direct: ({ serie: connue }) => {
-    const p = PROPS.getProperty('PASSAGE'), vu = Math.max(p ? Date.parse(p) : 0, Number(PROPS.getProperty('DIRECT') || 0));
-    if (Date.now() - vu > FRAIS) { PROPS.setProperty('DIRECT', String(Date.now())); lectureAutomatique(); }
-    return ACTIONS.etat({ serie: connue });
-  },
-  // Réponse courte si rien n'a changé.
+  direct: (args) => ACTIONS.etat(args), // ancien nom, pour un appareil qui a encore l'ancien site en mémoire
+  // Donne ce qui est déjà lu, sans regarder la boîte. Réponse courte si rien n'a changé.
   etat: ({ serie: connue }) => (connue && connue === serie() ? { inchange: true, derniere: derniereLecture(null) } : etat(lireDonnees())),
   actualiser: ({ endpoint }) => avecVerrou(1000, () => {
     const d = lireDonnees(), debut = Date.now(), dernier = Number(PROPS.getProperty('DERNIER_ESSAI') || 0), suite = PROPS.getProperty('SUITE') === '1';
@@ -655,7 +650,13 @@ function doPost(e) {
   return ContentService.createTextOutput(JSON.stringify(reponse)).setMimeType(ContentService.MimeType.JSON);
 }
 
-// Appelée chaque minute par le déclencheur, et par le site ouvert. Sans nouveau mail, elle ne fait que noter son passage.
+// Le déclencheur passe chaque matin, mais ne lit la boîte que si la dernière lecture (bouton compris) date de RYTHME jours.
+// Après une panne, la lecture est ainsi retentée le lendemain et pas trois jours plus tard.
+function lectureProgrammee() {
+  const vue = derniereLecture(lireDonnees()), jours = vue ? (Date.parse(jourDe(new Date())) - Date.parse(jourDe(new Date(vue)))) / 86400000 : Infinity;
+  if (jours >= Calculs.RYTHME) lectureAutomatique();
+}
+// Sans nouveau mail, elle ne fait que noter son passage.
 function lectureAutomatique() {
   const v = LockService.getScriptLock(); if (!v.tryLock(1000)) return; // une autre lecture tourne déjà
   try {
@@ -664,7 +665,9 @@ function lectureAutomatique() {
       // Même jour et mêmes mails qu'au passage précédent : rien à charger. Google limite les lectures de propriétés par jour.
       calme = [VERSION, jourDe(new Date()), OUTILS.sha256(listerMails().join().split('').map((c) => c.charCodeAt(0))).join('')].join();
       if (PROPS.getProperty('CALME') === calme) { PROPS.setProperty('PASSAGE', new Date().toISOString()); return; }
-      d = lireDonnees(); r = lireAlertes(d, Date.now());
+      d = lireDonnees(); const debut = Date.now(); let evenements = 0;
+      do { r = lireAlertes(d, debut); evenements += r.evenements; } while (r.reste && Date.now() - debut < TEMPS); // tout lire : le prochain passage est loin
+      r.evenements = evenements;
     } catch (e) {
       PROPS.deleteProperty('CALME');
       const x = lireDonnees(), erreur = String(e.message).slice(0, 200);

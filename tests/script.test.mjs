@@ -93,15 +93,24 @@ test('lecture automatique : sans nouveau mail, rien n\'est réécrit ni envoyé 
   assert.ok(f.annonces.every((a) => !Number.isNaN(Date.parse(a.arrivee))));
   g.monde.occupe = true; g.lire('lectureAutomatique()'); // déjà en cours : passe son tour sans erreur
 });
-test('déclencheur : celui de 5 minutes est remplacé par un seul, chaque minute', () => {
-  const g = fauxGoogle(); g.declencheurs.push({ minutes: 5, getHandlerFunction: () => 'lectureAutomatique' }, { minutes: 60, getHandlerFunction: () => 'autre' });
+test('déclencheur : celui de chaque minute est remplacé par un seul, chaque matin', () => {
+  const g = fauxGoogle(); g.declencheurs.push({ getHandlerFunction: () => 'lectureAutomatique' }, { getHandlerFunction: () => 'autre' });
   for (let i = 0; i < 2; i++) g.lire('installer()');
-  assert.deepEqual(g.declencheurs.map((t) => [t.getHandlerFunction(), t.minutes]), [['autre', 60], ['lectureAutomatique', 1]]);
+  assert.deepEqual(g.declencheurs.map((t) => [t.getHandlerFunction(), t.jours, t.heure]), [['autre', undefined, undefined], ['lectureProgrammee', 1, 8]]);
 });
-test('direct : le site ouvert fait lire un mail neuf sans attendre, mais pas à chaque question', () => {
-  const g = relie({ boite: [] }); const e = g.fait('direct', {}); assert.equal(e.annonces.length, 0);
-  g.boite.push(mail(1, carte({ id: 22000001 }))); assert.ok(g.fait('direct', { serie: e.serie }).inchange); // passage tout récent
-  for (const k of ['PASSAGE', 'DIRECT']) g.props.delete(k);
-  const f = g.fait('direct', { serie: e.serie }); assert.equal(f.annonces.length, 1); assert.deepEqual(f.evenements.map((x) => [x.id, x.quoi]), [['22000001', 'nouveau']]);
-  g.monde.occupe = true; assert.ok(g.fait('direct', { serie: f.serie }).inchange); // une lecture tourne déjà : pas d'erreur
+test('rythme : lit après 3 jours, pas avant, et retente le lendemain d\'une panne', () => {
+  const g = relie({ boite: [] }); g.fait('actualiser', {}); g.boite.push(mail(1, carte({ id: 22000001 })));
+  const vu = (jours) => { const q = new Date(Date.now() - jours * JOUR).toISOString(); g.lire(`var d = lireDonnees(); d.derniere = '${q}'; ecrireDonnees(d); PROPS.setProperty('PASSAGE', '${q}')`); g.lire('lectureProgrammee()'); return g.fait('etat').annonces.length; };
+  assert.equal(vu(0), 0); assert.equal(vu(2), 0);
+  g.lire("var liste = Gmail.Users.Messages.list; Gmail.Users.Messages.list = () => { throw new Error('quota'); }"); assert.equal(vu(3), 0); assert.equal(g.fait('etat').erreur, 'quota');
+  g.lire('Gmail.Users.Messages.list = liste; lectureProgrammee()'); assert.equal(g.fait('etat').annonces.length, 1); assert.equal(g.fait('etat').erreur, null);
+});
+test('lecture programmée : plus de 40 mails sont tous lus en un passage', () => {
+  const g = relie({ boite: Array.from({ length: 95 }, (_, i) => mail(1, carte({ id: 22000000 + i }), { id: `x${i}` })) }); g.lire('lectureProgrammee()');
+  assert.equal(g.fait('etat').annonces.length, 95);
+});
+test('ouvrir le site ne lit pas la boîte, même avec l\'ancien site ; le bouton oui', () => {
+  const g = relie({ boite: [mail(1, carte({ id: 22000001 }))] });
+  for (const a of ['etat', 'direct']) assert.equal(g.fait(a, {}).annonces.length, 0);
+  assert.equal(g.fait('actualiser', {}).nouvelles, 1);
 });
