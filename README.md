@@ -12,7 +12,7 @@ Site personnel qui classe des biens à vendre à Bruxelles : https://mmalaisse.g
 - Inconnu = `null`. Un prix, une surface, un loyer ou un code postal n'est jamais deviné ; il se complète à la main sur le site.
 - Notifications : le script envoie un push vide signé (VAPID), et `sw.js` va chercher le texte auprès du script.
 
-L'extraction (`script/extraire.js`) a été écrite sans vrai mail d'alerte. À vérifier et adapter au premier mail reçu, avec un extrait anonymisé comme test.
+L'extraction (`script/extraire.js`) suit le format des vrais mails reçus fin décembre 2026 (test « vrai format »). Le lien et le texte ne donnent pas le type du bien : il vient du nom de la recherche enregistrée sur Immoweb. Garder « Maison de rapport », « Maison » ou « Appartement » dans ce nom.
 
 ## Fichiers
 

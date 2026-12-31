@@ -46,7 +46,8 @@
         avant.prixPrecedent = avant.prix;
         if (a.prix < avant.prix && nouvelles.indexOf(a.id) < 0 && baisses.indexOf(a.id) < 0) baisses.push(a.id);
       }
-      for (const k of MAIL) if (a[k] != null && !(k === 'type' && a.type === 'autre') && (avant[k] == null || !ancien || (k === 'type' && avant.type === 'autre'))) avant[k] = a[k];
+      // Une maison de rapport reste un immeuble, même si l'alerte « maisons » la renvoie.
+      for (const k of MAIL) if (a[k] != null && !(k === 'type' && (a.type === 'autre' || (avant.type === 'immeuble' && a.type === 'maison'))) && (avant[k] == null || !ancien || (k === 'type' && avant.type === 'autre'))) avant[k] = a[k];
       if (recu < avant.premiere) avant.premiere = recu;
       if (!ancien) avant.derniere = recu;
     }

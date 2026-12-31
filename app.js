@@ -193,7 +193,11 @@
 
   function messageVide(prets, vue) {
     const s = $('#vide'), dansLeGroupe = prets.some((a) => a.actif && dansGroupe(a, groupe));
-    if (dansLeGroupe) return s.replaceChildren(el('p', '', vue === 'selection' ? 'Aucun bien à classer avec ces filtres. Il faut au moins un prix et une surface.' : 'Aucun bien ne correspond à ces filtres. Élargis le prix, la surface ou la commune.'));
+    if (dansLeGroupe) {
+      const n = prets.filter((a) => a.actif && dansGroupe(a, groupe)).length, b = el('button', '', 'Effacer les filtres'); b.type = 'button';
+      b.addEventListener('click', () => { memoire.ecrire(`filtres-${groupe}`, {}); monterFiltres(); afficher(); });
+      return s.replaceChildren(el('p', '', vue === 'selection' ? 'Aucun bien à classer avec ces filtres. Il faut au moins un prix et une surface.' : `Tes filtres cachent ${n > 1 ? `les ${n} biens reçus` : 'le seul bien reçu'}. Élargis le prix, la surface ou la commune.`), b);
+    }
     const [t, u] = RECHERCHES[groupe === 'rapport' ? 1 : 0];
     s.replaceChildren(el('h2', '', groupe === 'rapport' ? 'Pas encore de maison de rapport' : 'Pas encore d\'annonces'),
       el('p', '', 'Le site se remplit avec les mails d\'alerte envoyés à ton adresse dédiée. Vérifie que cette alerte existe :'),

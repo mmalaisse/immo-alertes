@@ -87,3 +87,21 @@ test('version : index.html et sw.js portent le même numéro', async () => {
   const v = /immo-alertes-v(\d+)/.exec(l('sw.js'))[1], n = [...l('index.html').matchAll(/(?:src|href)="[^":]+\.(?:js|css)(\?v=(\d+))?"/g)].map((m) => m[2]);
   assert.ok(n.length > 3 && n.every((x) => x === v));
 });
+// Mise en page des vrais mails du 30 et 31/12/2026, avec des biens inventés.
+const vrai = (...recherches) => `<p>Nouveau(x) bien(s)</p><a href="https://Www.immoweb.be/fr/customer_login.cfm?a=1">Découvrez-les maintenant</a>${recherches.map(([nom, ...biens]) => `<h2>Ma recherche '${nom}'</h2><a href="https://Www.immoweb.be/fr/emailAlert_reroute.cfm?a=1">Tous les biens correspondants</a>${biens.map(([id, prix, ou]) => { const u = `https://Www.immoweb.be/fr/annonce/${id}?utm=1`; return `<a href="${u}"><img src="https://media-resize.immowebstatic.be/classifieds/${id}/300x300/a.jpg"></a><a href="${u}"><p>${prix} €</p><p>6 ch. • 200 m²</p><p>${ou}</p></a><a href="${u}">Voir +</a>`; }).join('')}<p>Les professionnels de votre région</p><a href="https://Www.immoweb.be/fr/agence/a/1000001?a=1"><img src="x"></a>`).join('')}<p>Ne manquez aucun bien, téléchargez l'app !</p><p>© IMMOWEB SA/NV 2023 | Rue aux Laines, 70 | B-1000 Bruxelles |</p>`;
+const resume = (h) => extraire({ html: h }).annonces.map((x) => [x.id, x.type, x.cp ?? null, x.prix ?? null]);
+test('vrai format : l\'adresse d\'Immoweb en bas n\'est pas la commune, le type vient de la recherche', () => {
+  const [x] = extraire({ html: vrai(['Maison (achat)', [22000001, '550 000', '1070 Anderlecht']]) }).annonces;
+  assert.deepEqual([x.type, x.cp, x.prix, x.surface, x.chambres], ['maison', 1070, 550000, 200, 6]); assert.match(x.photo, /22000001/);
+  assert.deepEqual(resume(vrai(['Maison (achat)', [22000001, '550 000', 'Commune inconnue']])), [['22000001', 'maison', null, 550000]]);
+  assert.deepEqual(resume(vrai(['Maison de rapport (appart location)', [22000001, '599 000', '1020 Brussels']], ['Maison (achat)', [22000002, '545 000', '1080 Molenbeek-Saint-Jean'], [22000003, '400 000', '1190 Forest']])),
+    [['22000001', 'immeuble', 1020, 599000], ['22000002', 'maison', 1080, 545000], ['22000003', 'maison', 1190, 400000]]);
+  assert.equal(resume(vrai(['Maison et appartement', [22000001, '550 000', '1070 Anderlecht']]))[0][1], 'autre');
+});
+test('vrai format : un immeuble présent dans les deux recherches reste un immeuble, une seule fois', () => {
+  const b = [22000001, '599 000', '1030 Schaerbeek'], attendu = [['22000001', 'immeuble', 1030, 599000]];
+  assert.deepEqual(resume(vrai(['Maison de rapport', b], ['Maison (achat)', b])), attendu);
+  assert.deepEqual(resume(vrai(['Maison (achat)', b], ['Maison de rapport', b])), attendu);
+  const un = (type, recu) => ({ id: '22000001', type, prix: 599000, recu }), f = Annonces.fusionner([], [un('immeuble', '2026-12-30'), un('maison', '2026-12-31')]);
+  assert.equal(f.annonces[0].type, 'immeuble');
+});

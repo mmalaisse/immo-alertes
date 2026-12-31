@@ -1,5 +1,5 @@
 const PROPS = PropertiesService.getScriptProperties();
-const VERSION = 2, SITE = 'https://mmalaisse.github.io/immo-alertes/', FUSEAU = 'Europe/Brussels';
+const VERSION = 3, SITE = 'https://mmalaisse.github.io/immo-alertes/', FUSEAU = 'Europe/Brussels';
 const FENETRE = 60, GARDE = 120, MAX_MAILS = 40, PAUSE = 20000, FRAIS = 12000, PHOTOS = 300, TEMPS = 240000;
 const PUSH_OK = /^https:\/\/(?:fcm\.googleapis\.com|(?:[a-z0-9-]+\.)*push\.services\.mozilla\.com|(?:[a-z0-9-]+\.)+notify\.windows\.com|(?:[a-z0-9-]+\.)*push\.apple\.com)\//;
 const OUTILS = {

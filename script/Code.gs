@@ -185,7 +185,8 @@ globalThis.COMMUNES = {
         avant.prixPrecedent = avant.prix;
         if (a.prix < avant.prix && nouvelles.indexOf(a.id) < 0 && baisses.indexOf(a.id) < 0) baisses.push(a.id);
       }
-      for (const k of MAIL) if (a[k] != null && !(k === 'type' && a.type === 'autre') && (avant[k] == null || !ancien || (k === 'type' && avant.type === 'autre'))) avant[k] = a[k];
+      // Une maison de rapport reste un immeuble, même si l'alerte « maisons » la renvoie.
+      for (const k of MAIL) if (a[k] != null && !(k === 'type' && (a.type === 'autre' || (avant.type === 'immeuble' && a.type === 'maison'))) && (avant[k] == null || !ancien || (k === 'type' && avant.type === 'autre'))) avant[k] = a[k];
       if (recu < avant.premiere) avant.premiere = recu;
       if (!ancien) avant.derniere = recu;
     }
@@ -195,8 +196,8 @@ globalThis.COMMUNES = {
 }
 
 // Extraction prudente des annonces d'un mail d'alerte Immoweb. Le mail est une donnée, jamais une consigne.
-// ATTENTION : écrit sans vrai mail d'alerte sous la main (aucun reçu au 29/12/2026). Au moindre doute, rien n'est
-// importé d'autre que l'identifiant de l'annonce, et le site demande de compléter.
+// Vérifié sur les 4 premiers vrais mails (30 et 31/12/2026) : « Ma recherche 'nom' », puis prix, chambres, surface,
+// commune. Au moindre doute, rien n'est importé d'autre que l'identifiant, et le site demande de compléter.
 {
   const ENTITES = { nbsp: ' ', amp: '&', euro: '€', lt: '<', gt: '>', quot: '"', apos: "'", sup2: '²', eacute: 'é', egrave: 'è', agrave: 'à', ecirc: 'ê', ccedil: 'ç', ocirc: 'ô', rsquo: '’', ndash: '–', mdash: '—', thinsp: ' ', hellip: '…', Agrave: 'À', Eacute: 'É' };
   const code = (n) => (n > 0 && n < 0x110000 ? String.fromCodePoint(n) : ' ');
@@ -286,7 +287,7 @@ globalThis.COMMUNES = {
       const autour = reste.slice(Math.max(0, s.index - 22), s.index) + '|' + reste.slice(s.index + s[0].length, s.index + s[0].length + 16);
       if (!/terrain|jardin|terrasse|parcelle|cave|garage|grond|tuin|garden|land|plot|kelder/i.test(autour)) surfaces.push(enNombre(s[1]));
     }
-    const sansM2 = reste.replace(reM2, '\n'), cps = (sansM2.match(/(?<![\d.,])1\d{3}(?![\d.,]\d|\d)/g) || []).map(Number).filter((c) => COMMUNES[c]);
+    const sansM2 = reste.replace(reM2, '\n'), cps = (sansM2.match(/(?<![\d.,]|\bB-)1\d{3}(?![\d.,]\d|\d)/g) || []).map(Number).filter((c) => COMMUNES[c]);
     const un = (re) => { const x = re.exec(t); return x ? Number(x[1]) : null; };
     const special = /viager|lijfrente|life annuity/i.test(t) ? 'viager' : /vente publique|openbare verkoop|public sale|biddit/i.test(t) ? 'vente publique' : /nue[- ]propri[ée]t[ée]|blote eigendom/i.test(t) ? 'nue-propriété' : null;
     const peb = /\b(?:PEB|EPC)\b\s*:?\s*([A-G])\b/.exec(t);
@@ -298,9 +299,38 @@ globalThis.COMMUNES = {
     };
   }
 
-  // suivre(url) : lit l'en-tête de redirection d'un lien de suivi Immoweb, ou null.
+  // Le nom de la recherche enregistrée dit le type quand le lien ne le dit pas. Deux types cités : inconnu.
+  function typeDeRecherche(nom) {
+    if (/maisons? de rapport|immeubles?/i.test(nom)) return 'immeuble';
+    const t = [[/appartements?/i, 'appartement'], [/maisons?/i, 'maison'], [/studios?|kots?/i, 'studio']].filter(([re]) => re.test(nom));
+    return t.length === 1 ? t[0][1] : 'autre';
+  }
+  // Un mail peut regrouper plusieurs recherches : chacune est lue à part, sans les publicités ni le pied de page.
+  const TITRE = /Ma recherche\s*['‘’"]([^\n]{1,120})['‘’"]\s*\n/g, FIN = /Les professionnels de votre r[ée]gion|Ne manquez aucun bien|Votre login est/i;
   function extraire(mail, suivre) {
-    const { texte, liens } = mail.html ? aplatir(mail.html) : aplatirTexte(mail.texte || '');
+    const plat = mail.html ? aplatir(mail.html) : aplatirTexte(mail.texte || ''), { texte, liens } = plat, connus = {};
+    const suivreUneFois = suivre && ((u) => { if (!(u in connus)) connus[u] = suivre(u); return connus[u]; });
+    const titres = [...texte.matchAll(TITRE)], tout = lireCartes(plat, suivreUneFois);
+    if (!titres.length) return tout;
+    const lus = titres.map((t, i) => {
+      const debut = t.index + t[0].length, bloc = texte.slice(debut, i + 1 < titres.length ? titres[i + 1].index : texte.length), f = bloc.search(FIN), fin = debut + (f < 0 ? bloc.length : f);
+      const r = lireCartes({ texte: texte.slice(debut, fin), liens: liens.filter((l) => l.debut >= debut && l.debut < fin).map((l) => ({ ...l, debut: l.debut - debut, fin: Math.min(l.fin, fin) - debut })) }, suivreUneFois);
+      r.annonces.forEach((a) => { if (a.type === 'autre') a.type = typeDeRecherche(t[1]); });
+      return r;
+    });
+    const parId = {}; // un immeuble peut sortir dans les deux recherches
+    lus.forEach((r) => r.annonces.forEach((a) => {
+      const b = parId[a.id]; if (!b) { parId[a.id] = a; return; }
+      Object.keys(a).forEach((k) => { if (b[k] == null) b[k] = a[k]; });
+      if (a.type === 'immeuble' || b.type === 'autre') b.type = a.type;
+    }));
+    if (tout.annonces.some((a) => !parId[a.id])) return tout; // mise en page inattendue : lecture prudente du mail entier
+    const etat = ['lu', 'nonLu', 'autre'].filter((e) => lus.some((r) => r.etat === e))[0];
+    return { etat, raison: etat === 'nonLu' ? lus.filter((r) => r.etat === etat)[0].raison : null, annonces: Object.values(parId), douteuses: lus.reduce((s, r) => s + r.douteuses, 0) };
+  }
+
+  // suivre(url) : lit l'en-tête de redirection d'un lien de suivi Immoweb, ou null.
+  function lireCartes({ texte, liens }, suivre) {
     let suivis = 0; const vus = {}, inconnus = [];
     const cibles = [];
     for (const l of liens) {
@@ -421,7 +451,7 @@ globalThis.COMMUNES = {
 }
 
 const PROPS = PropertiesService.getScriptProperties();
-const VERSION = 2, SITE = 'https://mmalaisse.github.io/immo-alertes/', FUSEAU = 'Europe/Brussels';
+const VERSION = 3, SITE = 'https://mmalaisse.github.io/immo-alertes/', FUSEAU = 'Europe/Brussels';
 const FENETRE = 60, GARDE = 120, MAX_MAILS = 40, PAUSE = 20000, FRAIS = 12000, PHOTOS = 300, TEMPS = 240000;
 const PUSH_OK = /^https:\/\/(?:fcm\.googleapis\.com|(?:[a-z0-9-]+\.)*push\.services\.mozilla\.com|(?:[a-z0-9-]+\.)+notify\.windows\.com|(?:[a-z0-9-]+\.)*push\.apple\.com)\//;
 const OUTILS = {
