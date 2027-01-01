@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <header>
@@ -76,12 +76,17 @@
   </div>
 
   <div id="demarrer" hidden>
-    <h2 class="grand">Mise en route</h2>
-    <p class="chapeau">Une boîte Gmail à part reçoit les alertes Immoweb. Un petit script, dans cette boîte, les envoie au site. Ta boîte habituelle n'est jamais lue.</p>
-    <details class="carte" id="deja"><summary>J'ai déjà un appareil relié</summary>
-      <p>Sur cet appareil : Réglages, « Relier un autre appareil ». Copie le lien et colle-le ici.</p>
-      <form class="ligne" data-brancher><input type="text" aria-label="Lien de l'autre appareil" placeholder="https://mmalaisse.github.io/immo-alertes/#relier=…" autocomplete="off" required><button>Relier</button></form>
-    </details>
+    <section class="carte" id="deja">
+      <h2>Relie ce navigateur</h2>
+      <p>Le site marche déjà, mais ce navigateur n'a pas encore la clé pour lire tes annonces. C'est à faire une seule fois.</p>
+      <ol>
+        <li>Là où tu vois déjà tes annonces, ouvre « Réglages », puis « Relier un autre appareil » et clique sur « Copier le lien ».</li>
+        <li>Colle-le ici.</li>
+      </ol>
+      <form class="ligne" data-brancher><input type="text" aria-label="Lien copié" placeholder="Colle le lien ici" autocomplete="off" required><button>Relier</button></form>
+    </section>
+    <details class="carte"><summary>Première installation, ou plus aucun appareil relié</summary>
+    <p>Une boîte Gmail à part reçoit les alertes Immoweb. Un petit script, dans cette boîte, les envoie au site. Ta boîte habituelle n'est jamais lue.</p>
     <ol id="etapes">
       <li><h3>Crée l'adresse dédiée</h3>
         <p>Dans Chrome, clique sur ta photo en haut à droite, puis « Ajouter un profil ». Dans cette nouvelle fenêtre, crée un compte Gmail qui servira seulement à Immoweb.</p>
@@ -104,6 +109,7 @@
         <p>Reviens dans ta fenêtre Chrome habituelle et colle l'adresse ici, tout de suite après le déploiement : le premier appareil relié fixe la clé.</p>
         <form class="ligne" data-brancher><input type="text" aria-label="Adresse du script" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" required><button>Relier</button></form></li>
     </ol>
+    </details>
   </div>
 
   <div id="reglages" hidden>
@@ -129,8 +135,8 @@
     <section class="carte">
       <h2>Relier un autre appareil</h2>
       <p>Scanne ce code avec l'autre téléphone, ou copie le lien. Ne le partage pas : il donne accès à tes annonces.</p>
-      <button type="button" class="second" id="montrer-lien">Afficher le code</button>
-      <div id="lien-zone" hidden><div id="qr" role="img" aria-label="QR code de liaison"></div><div class="boutons"><button type="button" id="copier-lien">Copier le lien</button></div></div>
+      <div class="boutons"><button type="button" id="copier-lien">Copier le lien</button><button type="button" class="second" id="montrer-lien">Afficher le code</button></div>
+      <div id="lien-zone" hidden><div id="qr" role="img" aria-label="QR code de liaison"></div></div>
       <p class="note">iPhone : l'app de l'écran d'accueil et Safari sont séparés. Copie le lien, puis colle-le dans l'app installée.</p>
     </section>
     <section class="carte">
@@ -141,11 +147,11 @@
   </div>
 </main>
 <footer><p>Annonces reçues par alerte e-mail, pas tout le stock d'Immoweb. Un bien vendu n'est pas signalé : il disparaît 60 jours après son dernier mail.</p></footer>
-<script src="commun/communes.js?v=7"></script>
-<script src="commun/calculs.js?v=7"></script>
-<script src="pont.js?v=7"></script>
-<script src="notifs.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="commun/communes.js?v=8"></script>
+<script src="commun/calculs.js?v=8"></script>
+<script src="pont.js?v=8"></script>
+<script src="notifs.js?v=8"></script>
+<script src="app.js?v=8"></script>
 <noscript>Cette page a besoin de JavaScript.</noscript>
 </body>
 </html>

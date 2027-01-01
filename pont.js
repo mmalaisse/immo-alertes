@@ -32,7 +32,7 @@
     let c = lireLien(texte);
     if (!c) {
       const url = (String(texte).match(/https:\/\/script\.google\.com\/[^\s?#]+/) || [''])[0], deja = conf();
-      if (!URL_OK.test(url)) throw new Error('Il faut l\'adresse de l\'application Web : elle commence par https://script.google.com/macros/s/ et finit par /exec.');
+      if (!URL_OK.test(url)) throw new Error('Ce lien n\'est pas le bon, ou il est incomplet. Colle le lien copié dans Réglages (ou, à l\'installation, l\'adresse du script qui finit par /exec).');
       c = { url, cle: deja && deja.url === url ? deja.cle : [...crypto.getRandomValues(new Uint8Array(32))].map((x) => x.toString(16).padStart(2, '0')).join('') };
     }
     await appel('jumeler', {}, c);
